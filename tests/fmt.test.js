@@ -9,6 +9,8 @@ module.exports = [
     assert.deepStrictEqual([p.from, p.to, p.pfrom, p.pto], ['2026-12-04', '2026-12-04', '2026-12-03', '2026-12-03']);
     p = F.period('week', '2026-12-04');
     assert.deepStrictEqual([p.from, p.pfrom, p.pto], ['2026-11-28', '2026-11-21', '2026-11-27']);
+    p = F.period('d30', '2026-12-04');
+    assert.deepStrictEqual([p.from, p.to, p.pfrom, p.pto, p.label], ['2026-11-05', '2026-12-04', '2026-10-06', '2026-11-04', '30 derniers jours']);
     p = F.period('month', '2026-03-31');
     assert.deepStrictEqual([p.from, p.pfrom, p.pto], ['2026-03-01', '2026-02-01', '2026-02-28']);
     p = F.period('month', '2026-01-15');

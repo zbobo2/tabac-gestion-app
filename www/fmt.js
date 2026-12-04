@@ -31,12 +31,13 @@
   function dkey(ms) { var d = new Date(ms); return d.getUTCFullYear() + '-' + p2(d.getUTCMonth() + 1) + '-' + p2(d.getUTCDate()); }
   function addDays(k, n) { return dkey(dms(k) + n * 864e5); }
   function localKey(d) { d = d || new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
-  var PLABEL = { today: 'Aujourd\'hui', yesterday: 'Hier', week: '7 derniers jours', month: 'Ce mois' };
+  var PLABEL = { today: 'Aujourd\'hui', yesterday: 'Hier', week: '7 derniers jours', d30: '30 derniers jours', month: 'Ce mois' };
   // key = today | yesterday | week | month | custom (from, to) -> { key, from, to, pfrom, pto (previous window), label }
   function period(key, t, from, to) {
     var r;
     if (key === 'yesterday') { var y = addDays(t, -1); r = { from: y, to: y, pfrom: addDays(t, -2), pto: addDays(t, -2) }; }
     else if (key === 'week') r = { from: addDays(t, -6), to: t, pfrom: addDays(t, -13), pto: addDays(t, -7) };
+    else if (key === 'd30') r = { from: addDays(t, -29), to: t, pfrom: addDays(t, -59), pto: addDays(t, -30) };
     else if (key === 'month') {
       var yy = +t.slice(0, 4), mm = +t.slice(5, 7), dd = +t.slice(8, 10), py = mm === 1 ? yy - 1 : yy, pm = mm === 1 ? 12 : mm - 1;
       var pLast = new Date(Date.UTC(yy, mm - 1, 0)).getUTCDate();

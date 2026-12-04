@@ -4,7 +4,7 @@
  * and writes into V9's typed cells (server refuses formulas, asks before replacing a different value). */
 (function () {
   'use strict';
-  var VERSION = '0.3.0';
+  var VERSION = '0.3.1';
   var APP = { name: 'Tabac', ls: 'tabac_' };
   var KPIS = [
     { id: 'ca', label: 'Chiffre d\'affaires', kind: 'money', good: true },
@@ -135,7 +135,7 @@
 
   /* ── views ── */
   function picker() {
-    return '<div class="picker">' + [['today', 'Auj.'], ['yesterday', 'Hier'], ['week', '7 j'], ['month', 'Mois']].map(function (x) {
+    return '<div class="picker">' + [['today', 'Auj.'], ['yesterday', 'Hier'], ['week', '7 j'], ['d30', '30 j'], ['month', 'Mois']].map(function (x) {
       return '<button data-per="' + x[0] + '" class="' + (state.per.key === x[0] ? 'on' : '') + '">' + x[1] + '</button>';
     }).join('') + '<input type="date" id="pFrom" value="' + esc(state.per.from) + '" aria-label="Du"><input type="date" id="pTo" value="' + esc(state.per.to) + '" aria-label="Au"></div>';
   }

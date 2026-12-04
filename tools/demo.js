@@ -96,9 +96,14 @@ SUP.slice(0, 3).forEach((f, si) => {
     const recv = st === 'Reçue' ? key(new Date(d.getTime() + 2 * 864e5)) : '';
     commandes.push({ fournisseur: f, numero: n, date: key(d), statut: st, reception: recv, facture: fact, calcule: calc, retenu: fact || calc, net,
       cheque: chq, montantCheque: '', payePar: chq ? 'Banque 1' : '', statutCheque: sc, reste: chq || st === 'Brouillon' ? 0 : net, paiement: chq ? (sc === 'Encaissé' ? '✔ Payée' : '⏳ Chèque à venir') : '',
+      lignes: Object.fromEntries(PRODUITS.filter((pp) => pp[1] === f).slice(0, 3).map((pp, j) => [pp[0], 5 + j * 3])),
       alerte: (st === 'Reçue' ? '✔ Reçue' : st === 'Validée' ? '⏳ En attente' : '✎ En cours') + (gap ? ' · ⚠ Écart 347,00 DH : raison ?' : ''), raison: '' });
   }
 });
+const cdePrix = Object.fromEntries(SUP.map((f) => [f, Object.fromEntries(PRODUITS.filter((pp) => pp[1] === f).map((pp) => [pp[0], pp[3] * 10]))]));
+commandes.forEach((o) => { o.calcule = r2(Object.keys(o.lignes).reduce((a, p) => a + o.lignes[p] * cdePrix[o.fournisseur][p], 0)); if (!o.facture) { o.retenu = o.calcule; if (o.net !== '') o.net = o.calcule; } });
+const primesRows = [];
+m.primes.forEach((v, i) => { if (!v) return; const d = new Date(FROM); d.setDate(d.getDate() + i); primesRows.push({ day: key(d), fournisseur: SUP[i % 3], montant: v, src: 'saisie' }); });
 const detailDays = {};
 m.detail.forEach((v, i) => { if (!v) return; const d = new Date(FROM); d.setDate(d.getDate() + i); const o = {};
   PRODUITS.filter((p) => p[2] === 'Oui').forEach((p) => { const q = Math.floor(between(0, 4)); if (q) o[p[0]] = q; }); detailDays[key(d)] = o; });
@@ -106,7 +111,7 @@ m.detail.forEach((v, i) => { if (!v) return; const d = new Date(FROM); d.setDate
 const snap = {
   at: TODAY.toISOString(), today: key(TODAY), newest: key(new Date(2026, 10, 29)),
   days: { from: key(FROM), to: key(TODAY), n: m.ca.length, m },
-  stock, fournisseurs: { cheques, recap }, mensuel, objectifs, commandes, detailDays,
+  stock, fournisseurs: { cheques, recap }, mensuel, objectifs, commandes, detailDays, cdePrix, primesRows,
   params: { tauxTva: 0.2, tauxIr: 0.0025 }, raisons: ['Prime', 'Erreur de prix', 'Hausse de prix', 'Erreur fournisseur', 'Frais', 'Autre'],
   lists: {
     fournisseurs: SUP, comptes: ['Espèces', 'Banque 1', 'Banque 2'],

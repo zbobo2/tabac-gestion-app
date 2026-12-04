@@ -5,7 +5,7 @@
  * détail, orders to validate), Ventes = day / month / year, every date field has Auj. / Hier / any date, optimistic UI. */
 (function () {
   'use strict';
-  var VERSION = '0.4.1';
+  var VERSION = '0.4.2';
   var APP = { name: 'Tabac', ls: 'tabac_' };
   // Forms of the Saisir tab: action = API write; field types: date | number | text | select (list = snapshot list name, or opts) | lines | count
   var FORMS = {
@@ -21,7 +21,8 @@
   var LINES = {   // outbox labels of the quick actions (Accueil)
     caisse: function (f) { return 'Caisse ' + Fd(f.date) + ' : ' + f.montant + ' DH'; },
     detail: function (f) { return 'Détail ' + Fd(f.date) + ' : ' + (f.lignes || []).length + ' produit(s)'; },
-    cde: function (f) { return 'Commande ' + f.fournisseur + ' n° ' + f.numero; }
+    cde: function (f) { return 'Commande ' + f.fournisseur + ' n° ' + f.numero; },
+    cdeEdit: function (f) { return 'Commande ' + f.fournisseur + ' n° ' + f.numero + ' modifiée'; }
   };
   var ICONS = {
     'home': '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
@@ -50,7 +51,7 @@
   function Fd(k) { return F.day(k); }
   var LS = { cfg: APP.ls + 'cfg', snap: APP.ls + 'snap', outbox: APP.ls + 'outbox', compte: APP.ls + 'compte' };
   var state = { tab: 'home', day: '', loading: false, error: '', user: '', form: '', formErr: [], busy: false, vals: {}, q: '',
-    caisseEdit: false, det: null, open: '', arm: '', v: { mode: 'mois', day: '', month: '', year: '' }, ar: { per: 'm3', from: '', to: '', sup: '' } };
+    caisseEdit: false, caisseAdd: false, det: null, open: '', arm: '', v: { mode: 'mois', day: '', month: '', year: '' }, ar: { per: 'm1', from: '', to: '', sup: '' } };
   function load(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
   var cfg = load(LS.cfg) || { url: '', key: '', demo: true };
@@ -135,6 +136,15 @@
         if (f.statutCheque) o.statutCheque = f.statutCheque;
       });
     }
+    if (action === 'cdeEdit') {
+      (snap.commandes || []).forEach(function (o) {
+        if (o.fournisseur !== f.fournisseur || o.numero !== +f.numero) return;
+        if (f.date) o.date = f.date;
+        (f.lignes || []).forEach(function (l) { if (+l.cartouches > 0) o.lignes[l.produit] = +l.cartouches; else delete o.lignes[l.produit]; });
+        var prix = (snap.cdePrix || {})[o.fournisseur] || {};
+        o.calcule = Object.keys(o.lignes).reduce(function (a, p) { return a + o.lignes[p] * num(prix[p]); }, 0); o.retenu = o.calcule;
+      });
+    }
     save(LS.snap, snap);
   }
 
@@ -162,14 +172,21 @@
 
   /* ── Accueil: caisse, détail, à valider ── */
   function caisseCard(day) {
-    var v = dayValue('ca', day), has = dayValue('jours', day) > 0 || v > 0;
-    if (!has || state.caisseEdit) {
-      return '<div class="card quick"><div class="lbl">Montant caisse — ' + esc(dayLabel(day)) + '</div>' +
-        '<div class="inrow"><input id="qCaisse" type="number" inputmode="decimal" step="any" placeholder="Montant (DH)" value="' + (has ? esc(v) : '') + '">' +
-        '<button id="qCaisseOk" class="primary">' + icon('check') + '</button></div></div>';
+    var v = dayValue('ca', day), has = dayValue('jours', day) > 0 || v > 0, head = '<div class="lbl">Montant caisse — ' + esc(dayLabel(day)) + '</div>';
+    if (has && state.caisseAdd) {
+      return '<div class="card quick">' + head + '<div class="small muted">Ajouter ce qui a été reçu depuis le dernier montant</div>' +
+        '<div class="chips">' + [100, 200, 500, 1000].map(function (x) { return '<button data-cadd="' + x + '">+' + x + '</button>'; }).join('') + '</div>' +
+        '<div class="inrow"><input id="qAdd" type="number" inputmode="decimal" step="any" placeholder="Montant reçu (DH)" value="' + esc(state.vals.add || '') + '">' +
+        '<button id="qAddOk" class="primary">' + icon('check') + '</button></div>' +
+        '<div class="small" id="qAddSum">' + esc(F.money(v)) + ' + ' + esc(F.money(num(state.vals.add))) + ' = <b>' + esc(F.money(v + num(state.vals.add))) + '</b></div>' +
+        '<div class="btns"><button id="qCaisseBack">Annuler</button></div></div>';
     }
-    return '<div class="card quick"><div class="lbl">Montant caisse — ' + esc(dayLabel(day)) + '</div><div class="inrow"><div class="num">' + numH(F.money(v)) + '</div>' +
-      '<button id="qCaisseEdit" class="ghost">Modifier</button></div></div>';
+    if (!has || state.caisseEdit) {
+      return '<div class="card quick">' + head + '<div class="inrow"><input id="qCaisse" type="number" inputmode="decimal" step="any" placeholder="Montant total (DH)" value="' + (has ? esc(v) : '') + '">' +
+        '<button id="qCaisseOk" class="primary">' + icon('check') + '</button></div>' + (has ? '<div class="btns"><button id="qCaisseBack">Annuler</button></div>' : '') + '</div>';
+    }
+    return '<div class="card quick">' + head + '<div class="inrow"><div class="num">' + numH(F.money(v)) + '</div></div>' +
+      '<div class="btns"><button id="qCaisseEdit" class="ghost">Modifier le total</button><button id="qCaissePlus" class="primary">+ Ajouter</button></div></div>';
   }
   function detailCard(day) {
     var saved = (snap.detailDays || {})[day] || {}, prods = list('detail');
@@ -189,6 +206,7 @@
     var a = [], valid = o.statut === 'Validée' || o.statut === 'Reçue';
     if (valid && !o.raison && /⚠ (Écart|Facture)/.test(o.alerte)) a.push({ act: 'raison', label: 'Raison ?' });
     if (o.statut === 'Brouillon') a.push({ act: 'valider', label: 'Valider' });
+    if (o.statut === 'Brouillon' || o.statut === 'Validée') a.push({ act: 'modifier', label: 'Modifier' });
     if (o.statut === 'Validée') a.push({ act: 'recue', label: 'Reçue' });
     if (valid && !o.cheque && !/esp[eè]ces/i.test(o.payePar) && o.reste > 0.5) a.push({ act: 'cheque', label: 'Chèque' });
     if (/venir/i.test(o.statutCheque)) a.push({ act: 'encaisse', label: 'Encaissé' });
@@ -208,11 +226,25 @@
         '<label>Compte<select id="oCpt">' + comptes.map(function (c) { return '<option' + (c === last ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
         '<div class="btns"><button data-oclose="1">Annuler</button><button class="primary" data-osave="' + esc(k) + '" data-act="cheque">Enregistrer</button></div></div>';
     }
+    if (act === 'modifier') {
+      var prix = (snap.cdePrix || {})[o.fournisseur] || {}, ed = state.vals.ed || (state.vals.ed = JSON.parse(JSON.stringify(o.lignes || {})));
+      var prods = Object.keys(prix).concat(Object.keys(o.lignes || {}).filter(function (p) { return !(p in prix); }));
+      prods.sort(function (a, b) { return (num(ed[b]) > 0) - (num(ed[a]) > 0); });
+      var armed = state.arm === k + '#annuler';
+      return '<div class="sub"><div class="lbl">Date de commande</div>' + dateBar('oEdDate', state.vals.oEdDate || o.date) +
+        '<div class="lbl">Quantités (0 = retirer le produit)</div>' + prods.map(function (p) {
+          return '<label class="inline"><span>' + esc(p) + '</span><input data-ed="' + esc(p) + '" type="number" inputmode="numeric" min="0" value="' + esc(ed[p] || '') + '"></label>';
+        }).join('') + '<div class="small">Nouveau total calculé : <b id="oEdTot">' + esc(F.money(edTotal(o))) + '</b> <span class="muted">(avant : ' + esc(F.money(o.calcule)) + ')</span></div>' +
+        '<div class="btns"><button data-oclose="1">Fermer</button><button class="primary" data-oedit="' + esc(k) + '">Enregistrer</button></div>' +
+        '<div class="btns">' + (o.statut === 'Validée' ? '<button data-ostat="' + esc(k) + '" data-v="Brouillon">Remettre en brouillon</button>' : '') +
+        '<button class="danger' + (armed ? ' armed' : '') + '" data-ostat="' + esc(k) + '" data-v="Annulée">' + (armed ? 'Confirmer l\'annulation ?' : 'Annuler la commande') + '</button></div></div>';
+    }
     if (act === 'raison') return '<div class="sub"><div class="small muted">' + esc(o.alerte) + '</div><div class="chips">' +
       (snap.raisons || []).map(function (r) { return '<button data-oraison="' + esc(k) + '" data-v="' + esc(r) + '">' + esc(r) + '</button>'; }).join('') + '</div>' +
       '<p class="small muted">Prime = l\'écart compte automatiquement comme prime (facture déjà nette).</p></div>';
     return '';
   }
+  function edTotal(o) { var prix = (snap.cdePrix || {})[o.fournisseur] || {}, ed = state.vals.ed || o.lignes || {}; return Object.keys(ed).reduce(function (a, p) { return a + num(ed[p]) * num(prix[p]); }, 0); }
   function aValider() {
     var rows = (snap.commandes || []).map(function (o) { return { o: o, a: orderActions(o) }; }).filter(function (x) { return x.a.length; })
       .sort(function (a, b) { return a.o.date < b.o.date ? 1 : -1; });
@@ -309,13 +341,29 @@
   }
   function argent() {
     if (!snap) return '<p class="muted">Pas encore de données.</p>';
-    var a = state.ar, rc = (snap.fournisseurs || {}).recap || {}, me = snap.mensuel || {};
-    var iF = col(rc, /^fournisseur/i), iC = col(rc, /^command/i), iV = col(rc, /^chèques valables/i), iA = col(rc, /^chèques à venir/i), iR = col(rc, /^reste/i), iE = col(rc, /^prochaine/i);
-    var sup = (rc.rows || []).filter(function (r) { return r[iF] && !/^total/i.test(r[iF]) && (!a.sup || r[iF] === a.sup); }).map(function (r) {
-      return '<div class="card wide"><div class="lbl">' + esc(r[iF]) + '</div><div class="num">' + numH(F.money(Math.abs(num(r[iR])))) + ' <span class="muted small">' + (num(r[iR]) < 0 ? 'avance chez le fournisseur' : 'reste à payer') + '</span></div>' +
-        '<div class="small muted">Commandé ' + esc(F.money(num(r[iC]))) + ' · chèques ' + esc(F.money(num(r[iV]))) + (num(r[iA]) ? ' · à venir ' + esc(F.money(num(r[iA]))) : '') + (isDay(r[iE]) ? ' · échéance ' + esc(Fd(r[iE])) : '') + '</div></div>';
-    }).join('');
-    var p = arPeriod(), ords = (snap.commandes || []).filter(function (o) { return o.date >= p[0] && o.date <= p[1] && (!a.sup || o.fournisseur === a.sup) && o.statut !== 'Annulée'; })
+    var a = state.ar, rc = (snap.fournisseurs || {}).recap || {}, me = snap.mensuel || {}, p = arPeriod(), t = today();
+    var iF = col(rc, /^fournisseur/i), iA = col(rc, /^chèques à venir/i), iR = col(rc, /^reste/i), iE = col(rc, /^prochaine/i);
+    var sups = list('fournisseurs').filter(function (s) { return !a.sup || s === a.sup; });
+    var inSup = function (f) { return !a.sup || f === a.sup; };
+    var achats = function (from, to, f) { return (snap.commandes || []).filter(function (o) { var d = o.reception || o.date; return o.statut === 'Reçue' && d >= from && d <= to && (f ? o.fournisseur === f : inSup(o.fournisseur)); }).reduce(function (s, o) { return s + num(o.retenu); }, 0); };
+    var primes = function (from, to, f) { return (snap.primesRows || []).filter(function (r) { return r.day >= from && r.day <= to && (f ? r.fournisseur === f : inSup(r.fournisseur)); }).reduce(function (s, r) { return s + num(r.montant); }, 0); };
+    var due = (snap.commandes || []).filter(function (o) { return (o.statut === 'Validée' || o.statut === 'Reçue') && num(o.reste) > 0.5 && inSup(o.fournisseur); });
+    var dueSum = due.reduce(function (s, o) { return s + num(o.reste); }, 0), venir = 0, next = '';
+    (rc.rows || []).filter(function (r) { return r[iF] && !/^total/i.test(r[iF]) && inSup(r[iF]); }).forEach(function (r) { venir += num(r[iA]); if (isDay(r[iE]) && (!next || r[iE] < next)) next = r[iE]; });
+    var ach = achats(p[0], p[1]), pr = primes(p[0], p[1]), ca = (F.sumDays(snap.days, p[0], p[1]) || {}).ca || 0, tva = ach * ((snap.params || {}).tauxTva || 0.2) / (1 + ((snap.params || {}).tauxTva || 0.2));
+    var cmp = '';
+    if (a.per === 'm1') { var pm = F.period('month', t); cmp = 'mois dernier ' + F.money(achats(pm.pfrom, pm.pto)) + ' (même nb de jours)'; }
+    var plabel = p[0] === '0000-00-00' ? 'depuis le début' : a.per === 'm1' ? 'ce mois' : 'période';
+    var card = function (l, v, d, cls) { return '<div class="card' + (cls ? ' ' + cls : '') + '"><div class="lbl">' + esc(l) + '</div><div class="num sm">' + numH(F.money(v)) + '</div><div class="d muted">' + esc(d || '') + '</div></div>'; };
+    var objOf = function (f) { var o = (snap.objectifs || []).filter(function (x) { return String(x.titre).toUpperCase().indexOf(String(f).toUpperCase()) === 0; })[0]; if (!o) return ''; var iD = col(o, /^début/i), iP = col(o, /% atteint/i), r = (o.rows || []).filter(function (x) { return String(x[iD]).slice(0, 7) === t.slice(0, 7); })[0]; return r ? Math.round(num(r[iP]) * 100) + ' %' : ''; };
+    var resteOf = function (f) { var r = (rc.rows || []).filter(function (x) { return x[iF] === f; })[0]; return r ? num(r[iR]) : 0; };
+    var sup = '<div class="grid">' + card('À payer maintenant', dueSum, due.length + ' commande(s) sans chèque', dueSum > 0.5 ? 'alert' : '') +
+      card('Chèques à venir', venir, next ? 'prochaine échéance ' + Fd(next) : 'aucune échéance') +
+      card('Achats reçus — ' + plabel, ach, (ca ? Math.round(ach / ca * 100) + ' % du CA' : '') + (cmp ? ' · ' + cmp : '')) +
+      card('Primes — ' + plabel, pr, 'TVA sur achats ' + F.money(tva)) + '</div>' +
+      '<h3>Par fournisseur — ' + esc(plabel) + ' <span class="muted small">(DH)</span></h3><div class="tbl"><table><tr><th>Fourn.</th><th>Achats</th><th>Primes</th><th>Obj.</th><th>Reste</th></tr>' +
+      sups.map(function (f) { var rs = resteOf(f); return '<tr><td>' + esc(f) + '</td><td>' + esc(F.int(achats(p[0], p[1], f))) + '</td><td>' + esc(F.int(primes(p[0], p[1], f))) + '</td><td>' + esc(objOf(f)) + '</td><td>' + esc(rs < 0 ? 'avance ' + F.int(-rs) : F.int(rs)) + '</td></tr>'; }).join('') + '</table></div>';
+    var ords = (snap.commandes || []).filter(function (o) { return o.date >= p[0] && o.date <= p[1] && (!a.sup || o.fournisseur === a.sup) && o.statut !== 'Annulée'; })
       .sort(function (x, y) { return x.date < y.date ? 1 : x.date > y.date ? -1 : y.numero - x.numero; });
     var totNet = 0, totChq = 0;
     var rows = ords.map(function (o) {
@@ -332,7 +380,7 @@
     return '<div class="seg">' + pers.map(function (x) { return '<button data-aper="' + x[0] + '" class="' + (a.per === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<div class="datebar"><span class="small muted">Du</span><input type="date" id="aFrom" value="' + esc(a.per === 'custom' ? a.from : '') + '"><span class="small muted">au</span><input type="date" id="aTo" value="' + esc(a.per === 'custom' ? a.to : '') + '"></div>' +
       '<div class="chips">' + [''].concat(list('fournisseurs')).map(function (s) { return '<button data-asup="' + esc(s) + '" class="' + (a.sup === s ? 'on' : '') + '">' + esc(s || 'Tous') + '</button>'; }).join('') + '</div>' +
-      '<h2>Fournisseurs</h2>' + (sup || '<p class="muted">Aucun.</p>') +
+      sup +
       '<h3>Commandes et chèques <span class="pill">' + ords.length + '</span></h3><div class="small muted">' + (p[0] === '0000-00-00' ? 'Toutes les dates' : 'Du ' + esc(Fd(p[0])) + ' au ' + esc(Fd(p[1]))) + ' · plus récentes en haut · net ' + esc(F.money(totNet)) + ' · chèques ' + esc(F.money(totChq)) + '</div>' +
       (rows || '<p class="muted">Aucune commande sur la période.</p>') +
       '<h3>Par mois</h3><div class="tbl"><table><tr><th>Mois</th><th>CA</th><th>Bénéfice net</th><th>Achats reçus</th><th>Chèques réglés</th>' + (kT >= 0 ? '<th>TVA achats</th>' : '') + '</tr>' + mon + '</table></div>';
@@ -430,12 +478,14 @@
   }
   function findOrder(k) { var p = k.split('|'); return (snap.commandes || []).filter(function (o) { return o.fournisseur === p[0] && String(o.numero) === p[1]; })[0]; }
   function setDate(id, v) {
-    if (id === 'hDay') { state.day = v; state.caisseEdit = false; }
+    if (id === 'hDay') { state.day = v; state.caisseEdit = false; state.caisseAdd = false; }
     else if (id === 'vDay') state.v.day = v;
+    else if (id === 'oEdDate') { readEd(); state.vals.oEdDate = v; }
     else if (id === 'oDate') { state.vals.oDate = v; if ($('oFact')) state.vals.oFact = $('oFact').value; }
     else if (id.indexOf('f_') === 0) { readForm(); state.vals[id.slice(2)] = v; }
     render();
   }
+  function readEd() { if (!state.vals.ed) return; document.querySelectorAll('[data-ed]').forEach(function (i) { state.vals.ed[i.dataset.ed] = i.value === '' ? 0 : +i.value; }); }
   function bind() {
     var on = function (sel, fn) { document.querySelectorAll(sel).forEach(function (b) { b.onclick = function () { fn(b); }; }); };
     on('[data-tab]', function (b) { state.tab = b.dataset.tab; state.form = ''; state.open = ''; state.arm = ''; state.q = ''; window.scrollTo(0, 0); render(); });
@@ -445,11 +495,22 @@
     document.querySelectorAll('.datebar input[type=date]').forEach(function (i) { if (i.id !== 'aFrom' && i.id !== 'aTo') i.onchange = function () { if (i.value) setDate(i.id, i.value); }; });
     if ($('rf')) $('rf').onclick = function () { refresh(true); };
     // Accueil: caisse
-    if ($('qCaisseEdit')) $('qCaisseEdit').onclick = function () { state.caisseEdit = true; render(); $('qCaisse').focus(); $('qCaisse').select(); };
+    if ($('qCaisseEdit')) $('qCaisseEdit').onclick = function () { state.caisseEdit = true; state.caisseAdd = false; render(); $('qCaisse').focus(); $('qCaisse').select(); };
+    if ($('qCaissePlus')) $('qCaissePlus').onclick = function () { state.caisseAdd = true; state.caisseEdit = false; state.vals.add = ''; render(); $('qAdd').focus(); };
+    if ($('qCaisseBack')) $('qCaisseBack').onclick = function () { state.caisseAdd = false; state.caisseEdit = false; state.vals.add = ''; render(); };
+    var addSum = function () { var v = dayValue('ca', theDay()), a = num(state.vals.add); $('qAddSum').innerHTML = esc(F.money(v)) + ' + ' + esc(F.money(a)) + ' = <b>' + esc(F.money(v + a)) + '</b>'; };
+    if ($('qAdd')) { $('qAdd').oninput = function () { state.vals.add = $('qAdd').value; addSum(); }; $('qAdd').onkeydown = function (e) { if (e.key === 'Enter') $('qAddOk').click(); }; }
+    on('[data-cadd]', function (b) { state.vals.add = String(num(state.vals.add) + +b.dataset.cadd); $('qAdd').value = state.vals.add; addSum(); });
+    if ($('qAddOk')) $('qAddOk').onclick = function () {
+      var a = num(state.vals.add), v = dayValue('ca', theDay());
+      if (!(a > 0)) { toast('Montant reçu invalide'); return; }
+      state.caisseAdd = false; state.vals.add = '';
+      submit('caisse', { date: theDay(), montant: String(Math.round((v + a) * 100) / 100), replace: true }, 'Caisse ' + Fd(theDay()) + ' : ' + v + ' + ' + a + ' = ' + (v + a) + ' DH');
+    };
     if ($('qCaisseOk')) $('qCaisseOk').onclick = function () {
       var v = $('qCaisse').value.trim();
       if (v === '' || isNaN(+v) || +v < 0) { toast('Montant invalide'); return; }
-      state.caisseEdit = false; submit('caisse', { date: theDay(), montant: v, replace: true });
+      state.caisseEdit = false; state.caisseAdd = false; submit('caisse', { date: theDay(), montant: v, replace: true });
     };
     if ($('qCaisse')) $('qCaisse').onkeydown = function (e) { if (e.key === 'Enter') $('qCaisseOk').click(); };
     // Accueil: détail steppers
@@ -473,7 +534,22 @@
       state.arm = ''; state.vals = {};
       state.open = state.open === k + '#' + act ? '' : k + '#' + act; render();
     });
-    on('[data-oclose]', function () { state.open = ''; render(); });
+    on('[data-oclose]', function () { state.open = ''; state.vals = {}; state.arm = ''; render(); });
+    document.querySelectorAll('[data-ed]').forEach(function (i) { i.oninput = function () { readEd(); var o = findOrder(state.open.split('#')[0]); if (o && $('oEdTot')) $('oEdTot').textContent = F.money(edTotal(o)); }; });
+    on('[data-oedit]', function (b) {
+      readEd();
+      var o = findOrder(b.dataset.oedit), ed = state.vals.ed || {}, old = o.lignes || {}, f = { fournisseur: o.fournisseur, numero: o.numero };
+      f.lignes = Object.keys(ed).filter(function (p) { return num(ed[p]) !== num(old[p]); }).map(function (p) { return { produit: p, cartouches: num(ed[p]) }; });
+      if (state.vals.oEdDate && state.vals.oEdDate !== o.date) f.date = state.vals.oEdDate;
+      if (!f.lignes.length && !f.date) { toast('Rien à changer'); return; }
+      if (!Object.keys(ed).some(function (p) { return num(ed[p]) > 0; })) { toast('Aucun produit : utilisez « Annuler la commande »'); return; }
+      state.open = ''; state.vals = {}; submit('cdeEdit', f);
+    });
+    on('[data-ostat]', function (b) {
+      var k = b.dataset.ostat, o = findOrder(k), v = b.dataset.v;
+      if (v === 'Annulée' && state.arm !== k + '#annuler') { state.arm = k + '#annuler'; render(); return; }
+      state.arm = ''; state.open = ''; state.vals = {}; submit('cde', { fournisseur: o.fournisseur, numero: o.numero, statut: v });
+    });
     on('[data-oraison]', function (b) { var o = findOrder(b.dataset.oraison); state.open = ''; submit('cde', { fournisseur: o.fournisseur, numero: o.numero, raison: b.dataset.v }); });
     on('[data-osave]', function (b) {
       var o = findOrder(b.dataset.osave), f = { fournisseur: o.fournisseur, numero: o.numero, replace: true };

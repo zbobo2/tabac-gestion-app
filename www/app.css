@@ -87,3 +87,7 @@ tr[data-vday], tr[data-vmonth] { cursor: pointer; }
 .cnthead { color: var(--muted); font-size: 12px; text-align: center; } .cnt { padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .cnt input { min-height: 44px; width: 100%; text-align: center; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: 16px var(--font); }
 .btns.sticky { position: sticky; bottom: 64px; background: var(--bg); padding: 8px 0; margin-bottom: 0; }
+/* v0.5 */
+.card.alert { border-color: var(--warn); } .card.alert .num { color: var(--warn); }
+button.danger { color: var(--bad); border-color: var(--bad); background: var(--surface); } button.danger.armed { background: var(--bad); color: #fff; }
+.btns button { flex: 1; }

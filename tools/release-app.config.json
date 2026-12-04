@@ -13,6 +13,6 @@
     ".gitignore"
   ],
   "commitTrailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
-  "liveAppJs": "https://zbobo2.github.io/tabac-app/app.js",
+  "liveAppJs": "https://zbobo2.github.io/tabac-gestion-app/app.js",
   "pollMinutes": 8
 }

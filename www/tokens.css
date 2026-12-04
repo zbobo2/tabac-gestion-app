@@ -2,15 +2,16 @@
 :root {
   --bg: #F3F5F2;
   --surface: #FFFFFF;
-  --text: #16211B;
+  --text: #14201A;
   --muted: #56635B;
   --line: #DCE3DD;
-  --accent: #1F4D3A;
+  --brand: #1F4D3A;
+  --brand-text: #FFFFFF;
+  --accent: #B45309;
   --accent-text: #FFFFFF;
-  --amber: #B7791F;
   --good: #1E7A46;
   --bad: #B42318;
-  --warn: #B7791F;
+  --warn: #B45309;
   --info: #1D4ED8;
   --font: Inter, system-ui, sans-serif;
   --radius: 12px;
@@ -22,9 +23,10 @@
     --text: #EDF3EE;
     --muted: #9BA9A0;
     --line: #26332B;
-    --accent: #6CC497;
-    --accent-text: #0E1511;
-    --amber: #F2B544;
+    --brand: #16362A;
+    --brand-text: #EDF3EE;
+    --accent: #F2B544;
+    --accent-text: #1A1305;
     --good: #4ADE80;
     --bad: #F87171;
     --warn: #F2B544;

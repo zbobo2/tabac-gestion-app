@@ -1,0 +1,41 @@
+{
+  "_note": "Only colour source of the Tabac app (rule: design.md, sector Tobacco/retail = dark green base, amber accent that is also the warning colour). www/tokens.css is generated from it: node tools/tokens.js",
+  "font": "Inter, system-ui, sans-serif",
+  "radius": 12,
+  "light": {
+    "bg": "#F3F5F2",
+    "surface": "#FFFFFF",
+    "text": "#14201A",
+    "muted": "#56635B",
+    "line": "#DCE3DD",
+    "brand": "#1F4D3A",
+    "brandText": "#FFFFFF",
+    "accent": "#B45309",
+    "accentText": "#FFFFFF",
+    "good": "#1E7A46",
+    "bad": "#B42318",
+    "warn": "#B45309",
+    "info": "#1D4ED8"
+  },
+  "dark": {
+    "bg": "#0E1511",
+    "surface": "#17211B",
+    "text": "#EDF3EE",
+    "muted": "#9BA9A0",
+    "line": "#26332B",
+    "brand": "#16362A",
+    "brandText": "#EDF3EE",
+    "accent": "#F2B544",
+    "accentText": "#1A1305",
+    "good": "#4ADE80",
+    "bad": "#F87171",
+    "warn": "#F2B544",
+    "info": "#60A5FA"
+  },
+  "icons": {
+    "home": "house", "entry": "square-pen", "money": "wallet", "stock": "package",
+    "sale": "receipt-text", "detail": "cigarette", "count": "clipboard-check", "order": "truck",
+    "cheque": "banknote", "money-in": "circle-arrow-down", "money-out": "circle-arrow-up",
+    "alert": "triangle-alert", "settings": "settings", "refresh": "refresh-cw"
+  }
+}

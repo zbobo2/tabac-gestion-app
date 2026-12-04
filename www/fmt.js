@@ -14,7 +14,7 @@
   function delta(kind, cur, prev, good) {
     if (cur == null || prev == null || isNaN(cur) || isNaN(prev)) return { text: '', cls: '' };
     var d = cur - prev;
-    if (Math.abs(d) < 1e-9) return { text: '=', cls: 'flat' };
+    if (Math.abs(d) < 1e-9 || (kind === 'pct' && Math.round(Math.abs(d) * 100) === 0) || (kind !== 'pct' && prev !== 0 && Math.round(Math.abs(d / prev) * 100) === 0)) return { text: '=', cls: 'flat' };
     var text = kind === 'pct' ? (d > 0 ? '+' : '−') + Math.round(Math.abs(d) * 100) + ' pt'
       : prev !== 0 ? (d > 0 ? '+' : '−') + Math.round(Math.abs(d / prev) * 100) + ' %' : (d > 0 ? '+' : '−') + group(Math.abs(d));
     return { text: text, cls: good === null ? 'flat' : ((d > 0) === good ? 'up' : 'down') };

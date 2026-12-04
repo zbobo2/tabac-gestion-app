@@ -4,7 +4,7 @@
  * and writes into V9's typed cells (server refuses formulas, asks before replacing a different value). */
 (function () {
   'use strict';
-  var VERSION = '0.2.0';
+  var VERSION = '0.3.0';
   var APP = { name: 'Tabac', ls: 'tabac_' };
   var KPIS = [
     { id: 'ca', label: 'Chiffre d\'affaires', kind: 'money', good: true },
@@ -17,17 +17,17 @@
   var STATUTS = ['Brouillon', 'Validée', 'Reçue', 'Annulée'], STATUTS_CHEQUE = ['À venir', 'Encaissé', 'Rejeté', 'Annulé'];
   // Forms: action = API write; field types: date | number | text | select (list = snapshot list name, or opts) | lines (commande)
   var FORMS = {
-    caisse: { title: 'Caisse du jour', icon: 'receipt', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'montant', label: 'Montant de la caisse (DH)', type: 'number' }, { id: 'observation', label: 'Observation', type: 'text', opt: true }],
+    caisse: { title: 'Caisse du jour', icon: 'sale', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'montant', label: 'Montant de la caisse (DH)', type: 'number' }, { id: 'observation', label: 'Observation', type: 'text', opt: true }],
       line: function (f) { return 'Caisse ' + Fd(f.date) + ' : ' + f.montant + ' DH'; } },
-    detail: { title: 'Vente au détail', icon: 'box', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'lignes', label: 'Paquets vendus au détail (laisser vide = rien)', type: 'lines', from: 'detail', qty: 'paquets' }],
+    detail: { title: 'Vente au détail', icon: 'detail', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'lignes', label: 'Paquets vendus au détail (laisser vide = rien)', type: 'lines', from: 'detail', qty: 'paquets' }],
       line: function (f) { var l = f.lignes || [], n = l.reduce(function (a, x) { return a + (+x.paquets || 0); }, 0); return 'Détail ' + Fd(f.date) + ' : ' + l.length + ' produit(s), ' + n + ' paq.'; } },
-    depense: { title: 'Dépense', icon: 'out', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'montant', label: 'Montant (DH)', type: 'number' }, { id: 'nature', label: 'Nature', type: 'select', list: 'naturesDepenses' }, { id: 'beneficiaire', label: 'Bénéficiaire', type: 'text', opt: true }, { id: 'observation', label: 'Observation', type: 'text', opt: true }],
+    depense: { title: 'Dépense', icon: 'money-out', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'montant', label: 'Montant (DH)', type: 'number' }, { id: 'nature', label: 'Nature', type: 'select', list: 'naturesDepenses' }, { id: 'beneficiaire', label: 'Bénéficiaire', type: 'text', opt: true }, { id: 'observation', label: 'Observation', type: 'text', opt: true }],
       line: function (f) { return 'Dépense ' + f.montant + ' DH (' + f.nature + ')'; } },
-    prime: { title: 'Prime / promo', icon: 'in', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'fournisseur', label: 'Fournisseur', type: 'select', list: 'fournisseurs' }, { id: 'montant', label: 'Montant (DH)', type: 'number' }, { id: 'nature', label: 'Nature', type: 'select', list: 'naturesPrimes' }, { id: 'mode', label: 'Mode', type: 'select', list: 'modesPrime' }, { id: 'numero', label: 'N° commande (si déduite)', type: 'number', opt: true }, { id: 'observation', label: 'Observation', type: 'text', opt: true }],
+    prime: { title: 'Prime / promo', icon: 'money-in', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'fournisseur', label: 'Fournisseur', type: 'select', list: 'fournisseurs' }, { id: 'montant', label: 'Montant (DH)', type: 'number' }, { id: 'nature', label: 'Nature', type: 'select', list: 'naturesPrimes' }, { id: 'mode', label: 'Mode', type: 'select', list: 'modesPrime' }, { id: 'numero', label: 'N° commande (si déduite)', type: 'number', opt: true }, { id: 'observation', label: 'Observation', type: 'text', opt: true }],
       line: function (f) { return 'Prime ' + f.montant + ' DH (' + f.fournisseur + ')'; } },
-    comptage: { title: 'Comptage du stock', icon: 'stock', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'produit', label: 'Produit', type: 'select', list: 'produits' }, { id: 'cartons', label: 'Cartons', type: 'number', opt: true }, { id: 'vrac', label: 'Vrac (paquets)', type: 'number', opt: true }],
+    comptage: { title: 'Comptage du stock', icon: 'count', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'produit', label: 'Produit', type: 'select', list: 'produits' }, { id: 'cartons', label: 'Cartons', type: 'number', opt: true }, { id: 'vrac', label: 'Vrac (paquets)', type: 'number', opt: true }],
       line: function (f) { return 'Comptage ' + f.produit + ' : ' + (f.cartons || 0) + ' ct + ' + (f.vrac || 0); } },
-    commande: { title: 'Nouvelle commande', icon: 'truck', fields: [{ id: 'fournisseur', label: 'Fournisseur', type: 'select', list: 'fournisseurs', refresh: true }, { id: 'date', label: 'Date de commande', type: 'date' }, { id: 'lignes', label: 'Cartouches par produit', type: 'lines' }],
+    commande: { title: 'Nouvelle commande', icon: 'order', fields: [{ id: 'fournisseur', label: 'Fournisseur', type: 'select', list: 'fournisseurs', refresh: true }, { id: 'date', label: 'Date de commande', type: 'date' }, { id: 'lignes', label: 'Cartouches par produit', type: 'lines' }],
       line: function (f) { return 'Commande ' + f.fournisseur + ' (' + (f.lignes || []).length + ' produit(s))'; } },
     cde: { title: 'Réception / chèque', icon: 'cheque', fields: [{ id: 'fournisseur', label: 'Fournisseur', type: 'select', list: 'fournisseurs' }, { id: 'numero', label: 'N° commande', type: 'number' },
       { id: 'statut', label: 'Statut', type: 'select', opts: STATUTS, opt: true }, { id: 'reception', label: 'Date de réception', type: 'date', opt: true, empty: true },
@@ -35,21 +35,27 @@
       { id: 'payePar', label: 'Payé par', type: 'select', list: 'comptes', opt: true }, { id: 'statutCheque', label: 'Statut du chèque', type: 'select', opts: STATUTS_CHEQUE, opt: true }],
       line: function (f) { return 'Commande ' + f.fournisseur + ' n° ' + f.numero + ' mise à jour'; } }
   };
-  var ICONS = { // line icons (24px, stroke = currentColor)
-    receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
-    box: '<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>',
-    out: '<circle cx="12" cy="12" r="9"/><path d="M12 16V8M8.5 11.5L12 8l3.5 3.5"/>',
-    in: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8.5 12.5L12 16l3.5-3.5"/>',
-    stock: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>',
-    truck: '<path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="17.5" r="1.5"/><circle cx="17" cy="17.5" r="1.5"/>',
-    cheque: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 14l2 2 4-4"/>',
-    alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5v.5"/>',
-    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
-    refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'
+  // One line-icon set: Lucide (ISC licence, lucide.dev), 24px, stroke = currentColor. Names = design-tokens.json "icons".
+  var ICONS = {
+    'home': '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    'entry': '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>',
+    'money': '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+    'stock': '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/>',
+    'sale': '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/>',
+    'detail': '<path d="M17 12H3a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h14"/><path d="M18 8c0-2.5-2-2.5-2-5"/><path d="M21 16a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M22 8c0-2.5-2-2.5-2-5"/><path d="M7 12v4"/>',
+    'count': '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
+    'order': '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+    'cheque': '<rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+    'money-in': '<circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="m8 12 4 4 4-4"/>',
+    'money-out': '<circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/>',
+    'alert': '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    'settings': '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    'refresh': '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>'
   };
   function icon(n) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[n] || '') + '</svg>'; }
 
   var F = window.Fmt, esc = F.esc;
+  function numH(str) { return esc(str).replace(/\s?DH$/, ' <span class="cur">DH</span>'); }   // rule: currency small and muted
   function Fd(k) { return F.day(k); }
   var LS = { cfg: APP.ls + 'cfg', snap: APP.ls + 'snap', outbox: APP.ls + 'outbox' };
   var state = { tab: 'home', per: { key: 'month', from: '', to: '' }, loading: false, error: '', user: '', form: '', formErr: [], busy: false, vals: {}, confirm: null, q: '' };
@@ -148,8 +154,8 @@
       venir += num(r[iV]);
       if (isDay(r[iE]) && (!next || r[iE] < next)) next = r[iE];
     });
-    return '<div class="grid"><div class="card"><div class="lbl">À payer fournisseurs</div><div class="num">' + esc(F.money(reste)) + '</div><div class="d muted">' + n + ' fournisseur(s)</div></div>' +
-      '<div class="card"><div class="lbl">Chèques à venir</div><div class="num">' + esc(F.money(venir)) + '</div><div class="d muted">' + (next ? 'prochain : ' + esc(Fd(next)) : '') + '</div></div></div>';
+    return '<div class="grid"><div class="card"><div class="lbl">À payer fournisseurs</div><div class="num">' + numH(F.money(reste)) + '</div><div class="d muted">' + n + ' fournisseur(s)</div></div>' +
+      '<div class="card"><div class="lbl">Chèques à venir</div><div class="num">' + numH(F.money(venir)) + '</div><div class="d muted">' + (next ? 'prochain : ' + esc(Fd(next)) : '') + '</div></div></div>';
   }
   function objectifs() {
     var m = today().slice(0, 7), out = [];
@@ -169,7 +175,7 @@
     if (prev && !prev.jours) prev = null;   // nothing typed in the previous period: no misleading +100 %
     var cards = KPIS.map(function (k) {
       var v = cur ? (k.calc ? k.calc(cur) : cur[k.id]) : null, pv = prev ? (k.calc ? k.calc(prev) : prev[k.id]) : null, d = F.delta(k.kind, v, pv, k.good);
-      return '<div class="card"><div class="lbl">' + esc(k.label) + '</div><div class="num">' + esc(F.value(k.kind, v)) + '</div><div class="d ' + d.cls + '">' + esc(d.text) + '</div></div>';
+      return '<div class="card"><div class="lbl">' + esc(k.label) + '</div><div class="num">' + numH(F.value(k.kind, v)) + '</div><div class="d ' + d.cls + '">' + esc(d.text) + '</div></div>';
     }).join('');
     var late = snap.newest && snap.newest < F.addDays(today(), -1);
     var h = snap.health ? '<div class="health ' + snap.health.level + '">' + snap.health.items.map(function (i) { return esc(i.text); }).join(' · ') + '</div>' : '';
@@ -182,7 +188,7 @@
     var rc = (snap.fournisseurs || {}).recap || {}, ch = (snap.fournisseurs || {}).cheques || {}, me = snap.mensuel || {};
     var iF = col(rc, /^fournisseur/i), iC = col(rc, /^command/i), iV = col(rc, /^chèques valables/i), iA = col(rc, /^chèques à venir/i), iR = col(rc, /^reste/i), iE = col(rc, /^prochaine/i);
     var sup = (rc.rows || []).filter(function (r) { return r[iF] && !/^total/i.test(r[iF]); }).map(function (r) {
-      return '<div class="card wide"><div class="lbl">' + esc(r[iF]) + '</div><div class="num">' + esc(F.money(Math.abs(num(r[iR])))) + ' <span class="muted small">' + (num(r[iR]) < 0 ? 'avance chez le fournisseur' : 'reste à payer') + '</span></div>' +
+      return '<div class="card wide"><div class="lbl">' + esc(r[iF]) + '</div><div class="num">' + numH(F.money(Math.abs(num(r[iR])))) + ' <span class="muted small">' + (num(r[iR]) < 0 ? 'avance chez le fournisseur' : 'reste à payer') + '</span></div>' +
         '<div class="small muted">Commandé ' + esc(F.money(num(r[iC]))) + ' · chèques ' + esc(F.money(num(r[iV]))) + (num(r[iA]) ? ' · à venir ' + esc(F.money(num(r[iA]))) : '') + (isDay(r[iE]) ? ' · échéance ' + esc(Fd(r[iE])) : '') + '</div></div>';
     }).join('');
     var jD = col(ch, /^date/i), jF = col(ch, /^fournisseur/i), jN = col(ch, /^n° commande/i), jNet = col(ch, /^net/i), jC = col(ch, /^n° chèque/i), jM = col(ch, /^montant/i), jS = col(ch, /^statut/i), jP = col(ch, /^paiement/i);
@@ -270,14 +276,14 @@
       '<div class="btns"><button id="sSave" class="primary">Enregistrer</button></div><p class="muted small">v' + VERSION + (state.user ? ' · ' + esc(state.user) : '') +
       (snap && snap.at ? ' · données du ' + esc(new Date(snap.at).toLocaleString('fr-FR')) : '') + '</p>';
   }
-  var TABS = [['home', 'Accueil'], ['add', 'Saisir'], ['money', 'Argent'], ['stock', 'Stock']];
+  var TABS = [['home', 'Accueil', 'home'], ['add', 'Saisir', 'entry'], ['money', 'Argent', 'money'], ['stock', 'Stock', 'stock']];
   function render() {
     $('top').innerHTML = '<b>' + esc(APP.name) + (cfg.demo ? ' <span class="chip warn">démo</span>' : '') + '</b><span>' +
       (state.loading ? '<span class="muted small">…</span>' : '<button id="rf" aria-label="Actualiser">' + icon('refresh') + '</button>') +
-      '<button data-tab="set" aria-label="Réglages">' + icon('gear') + '</button></span>';
+      '<button data-tab="set" aria-label="Réglages">' + icon('settings') + '</button></span>';
     $('main').innerHTML = (state.error ? '<div class="err">' + esc(state.error) + '</div>' : '') +
       (state.form ? formView() : state.tab === 'add' ? addView() : state.tab === 'money' ? argent() : state.tab === 'stock' ? stockView() : state.tab === 'set' ? settings() : home());
-    $('nav').innerHTML = TABS.map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (state.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('');
+    $('nav').innerHTML = TABS.map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (state.tab === t[0] ? 'on' : '') + '">' + icon(t[2]) + '<span>' + t[1] + '</span></button>'; }).join('');
     bind();
   }
   function bind() {

@@ -1,5 +1,5 @@
 /* Offline cache of the INTERFACE only (data answers are POST, never cached here). tools/release-app.js bumps CACHE. */
-var CACHE = 'tabac-app-v0.3.1';
+var CACHE = 'tabac-app-v0.4.1';
 // GitHub Pages sends max-age=600: 'reload' / 'no-cache' make the phone fetch the new files right after a release
 var FILES = ['./', './index.html', './tokens.css', './app.css', './fmt.js', './app.js', './manifest.webmanifest', './demo.json', './icons/icon.svg'];
 self.addEventListener('install', function (e) {

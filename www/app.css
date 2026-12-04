@@ -55,3 +55,35 @@ label.inline input { width: 96px; margin: 0; text-align: right; }
 button.link { background: none; border: 0; color: var(--accent); font: 600 13px var(--font); text-decoration: underline; min-height: 32px; }
 .cur { font-size: 13px; font-weight: 500; color: var(--muted); }
 header .chip { color: var(--brand-text); border-color: var(--brand-text); background: none; }
+
+/* v0.4 — Accueil quick actions, À valider, Ventes, filters */
+.datebar { display: flex; gap: 6px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+.datebar button, .seg button, .chips button { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: 500 14px var(--font); }
+.datebar button.on, .seg button.on, .chips button.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.datebar input { flex: 1; min-width: 0; min-height: 40px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); padding: 0 12px; font: 14px var(--font); }
+.seg { display: flex; gap: 6px; margin: 4px 0 8px; } .seg button { flex: 1; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; } .chips button { min-height: 36px; font-size: 13px; }
+.card.quick { margin: 10px 0; } .card .num.sm { font-size: 18px; }
+.inrow { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-top: 6px; }
+.inrow input { flex: 1; min-width: 0; min-height: 52px; font: 600 22px var(--font); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--text); font-variant-numeric: tabular-nums; }
+.inrow button { min-height: 52px; min-width: 56px; border-radius: var(--radius); border: 1px solid var(--line); font: 600 14px var(--font); }
+.inrow button.primary .ic { width: 26px; height: 26px; vertical-align: -7px; }
+button.ghost { background: var(--surface); color: var(--accent); border: 1px solid var(--accent); }
+.step { display: grid; grid-template-columns: 1fr 44px 40px 44px; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.step:last-of-type { border-bottom: 0; } .step span { font-size: 14px; } .step b { text-align: center; font-size: 18px; font-variant-numeric: tabular-nums; }
+.step button { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.step.changed b { color: var(--accent); }
+.pill { display: inline-block; min-width: 22px; padding: 0 7px; border-radius: 999px; background: var(--accent); color: var(--accent-text); font-size: 12px; text-align: center; vertical-align: 2px; }
+.order { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; margin-top: 6px; }
+.acts button { min-height: 38px; padding: 0 14px; border-radius: 10px; font: 600 13px var(--font); }
+.acts button.ok { background: var(--good); color: #fff; border: 0; } .acts button.armed { background: var(--warn); color: #fff; border: 0; }
+.sub { margin-top: 8px; padding: 10px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
+.warntxt { color: var(--warn); }
+.grid.mini { margin-top: 12px; }
+.row.line { display: flex; justify-content: space-between; }
+tr[data-vday], tr[data-vmonth] { cursor: pointer; }
+.cnthead, .cnt { display: grid; grid-template-columns: 1fr 76px 76px; gap: 6px; align-items: center; }
+.cnthead { color: var(--muted); font-size: 12px; text-align: center; } .cnt { padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.cnt input { min-height: 44px; width: 100%; text-align: center; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: 16px var(--font); }
+.btns.sticky { position: sticky; bottom: 64px; background: var(--bg); padding: 8px 0; margin-bottom: 0; }

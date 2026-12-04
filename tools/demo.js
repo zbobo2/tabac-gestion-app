@@ -65,9 +65,9 @@ SUP.forEach((f) => {
 
 // ---- months
 const MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
-const mensuel = { head: ['Mois', 'Début', 'Jours saisis', 'CA (Montant)', 'Recette détail', 'Bénéfice paquets', 'Bénéfice détail', 'Primes / Promos', 'Dépenses', 'Bénéfice net', 'Marge nette %', 'CA moyen / jour', 'Bénéfice moyen / jour', 'Achats reçus (fournisseurs)', 'Chèques réglés (encaissés / espèces)', 'Écart (Achats − Chèques)', 'Explication', 'Écart cumulé'], rows: [] };
+const mensuel = { head: ['Mois', 'Début', 'Jours saisis', 'CA (Montant)', 'Recette détail', 'Bénéfice paquets', 'Bénéfice détail', 'Primes / Promos', 'Dépenses', 'Bénéfice net', 'Marge nette %', 'CA moyen / jour', 'Bénéfice moyen / jour', 'Achats reçus (fournisseurs)', 'Chèques réglés (encaissés / espèces)', 'Écart (Achats − Chèques)', 'Explication', 'Écart cumulé', 'TVA sur achats (incluse, TTC × 20/120)', 'IR estimé (CA × taux Paramètres)'], rows: [] };
 const sumRange = (a, b) => { const s = {}; Object.keys(m).forEach((k) => { s[k] = 0; }); m.ca.forEach((_, i) => { const d = new Date(FROM); d.setDate(d.getDate() + i); if (d >= a && d < b) Object.keys(m).forEach((k) => { s[k] += m[k][i]; }); }); return s; };
-const line = (label, start, s, achats, regles) => [label, start, s.jours, s.ca, s.detail, r2(s.benPaquets), r2(s.benDetail), s.primes, s.depenses, r2(s.net), s.ca ? s.net / s.ca : 0, r2(s.ca / (s.jours || 1)), r2(s.net / (s.jours || 1)), achats, regles, r2(achats - regles), '', ''];
+const line = (label, start, s, achats, regles) => [label, start, s.jours, s.ca, s.detail, r2(s.benPaquets), r2(s.benDetail), s.primes, s.depenses, r2(s.net), s.ca ? s.net / s.ca : 0, r2(s.ca / (s.jours || 1)), r2(s.net / (s.jours || 1)), achats, regles, r2(achats - regles), '', '', r2(achats / 6), r2(s.ca * 0.0025)];
 const all = sumRange(FIRST_DAY, TODAY);
 [[9, new Date(2026, 9, 1), new Date(2026, 10, 1)], [10, new Date(2026, 10, 1), TODAY]].forEach(([mi, a, b]) => {
   const s = sumRange(a, b), ach = r2(s.ca * 0.93);
@@ -84,10 +84,30 @@ const objectifs = [
   { titre: 'Fournisseur B — objectif mensuel en cartouches', head: objHead('cartouches'), rows: [['Novembre 2026', '2026-11-01', oB, 0, 0, 0, 0, 0, 0, rB, oB - rB, rB / oB, '⏳ En cours']] }
 ];
 
+// ---- orders as the app reads them from the Cde tabs (one per order column), détail per day
+const commandes = [];
+SUP.slice(0, 3).forEach((f, si) => {
+  for (let n = 1; n <= 5; n++) {
+    const d = new Date(2026, 9, 10 + n * 8 + si * 2); if (d >= TODAY) continue;
+    const calc = r2(between(4000, 14000)), st = n === 5 ? (si === 0 ? 'Brouillon' : 'Validée') : 'Reçue';
+    const gap = n === 3 && si === 0 ? 347 : 0, fact = gap ? calc - gap : '', net = st === 'Brouillon' ? '' : r2(calc - gap);
+    const chq = n <= 3 ? String(1000 + si * 10 + n) : n === 4 && si < 2 ? String(2000 + si) : '';
+    const sc = !chq ? '' : n === 4 ? 'À venir' : 'Encaissé';
+    const recv = st === 'Reçue' ? key(new Date(d.getTime() + 2 * 864e5)) : '';
+    commandes.push({ fournisseur: f, numero: n, date: key(d), statut: st, reception: recv, facture: fact, calcule: calc, retenu: fact || calc, net,
+      cheque: chq, montantCheque: '', payePar: chq ? 'Banque 1' : '', statutCheque: sc, reste: chq || st === 'Brouillon' ? 0 : net, paiement: chq ? (sc === 'Encaissé' ? '✔ Payée' : '⏳ Chèque à venir') : '',
+      alerte: (st === 'Reçue' ? '✔ Reçue' : st === 'Validée' ? '⏳ En attente' : '✎ En cours') + (gap ? ' · ⚠ Écart 347,00 DH : raison ?' : ''), raison: '' });
+  }
+});
+const detailDays = {};
+m.detail.forEach((v, i) => { if (!v) return; const d = new Date(FROM); d.setDate(d.getDate() + i); const o = {};
+  PRODUITS.filter((p) => p[2] === 'Oui').forEach((p) => { const q = Math.floor(between(0, 4)); if (q) o[p[0]] = q; }); detailDays[key(d)] = o; });
+
 const snap = {
   at: TODAY.toISOString(), today: key(TODAY), newest: key(new Date(2026, 10, 29)),
   days: { from: key(FROM), to: key(TODAY), n: m.ca.length, m },
-  stock, fournisseurs: { cheques, recap }, mensuel, objectifs,
+  stock, fournisseurs: { cheques, recap }, mensuel, objectifs, commandes, detailDays,
+  params: { tauxTva: 0.2, tauxIr: 0.0025 }, raisons: ['Prime', 'Erreur de prix', 'Hausse de prix', 'Erreur fournisseur', 'Frais', 'Autre'],
   lists: {
     fournisseurs: SUP, comptes: ['Espèces', 'Banque 1', 'Banque 2'],
     detail: PRODUITS.filter((p) => p[2] === 'Oui').map((p) => p[0]),

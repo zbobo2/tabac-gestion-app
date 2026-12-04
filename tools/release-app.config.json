@@ -1,0 +1,18 @@
+{
+  "appJs": "www/app.js",
+  "swJs": "www/sw.js",
+  "cachePrefix": "tabac-app-v",
+  "tests": [
+    "node --test tests/"
+  ],
+  "commitPaths": [
+    "www",
+    "tests",
+    "tools",
+    ".github",
+    ".gitignore"
+  ],
+  "commitTrailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+  "liveAppJs": "https://zbobo2.github.io/tabac-app/app.js",
+  "pollMinutes": 8
+}

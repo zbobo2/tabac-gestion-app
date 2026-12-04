@@ -4,7 +4,7 @@
  * and writes into V9's typed cells (server refuses formulas, asks before replacing a different value). */
 (function () {
   'use strict';
-  var VERSION = '0.1.0';
+  var VERSION = '0.2.0';
   var APP = { name: 'Tabac', ls: 'tabac_' };
   var KPIS = [
     { id: 'ca', label: 'Chiffre d\'affaires', kind: 'money', good: true },
@@ -19,8 +19,8 @@
   var FORMS = {
     caisse: { title: 'Caisse du jour', icon: 'receipt', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'montant', label: 'Montant de la caisse (DH)', type: 'number' }, { id: 'observation', label: 'Observation', type: 'text', opt: true }],
       line: function (f) { return 'Caisse ' + Fd(f.date) + ' : ' + f.montant + ' DH'; } },
-    detail: { title: 'Vente au détail', icon: 'box', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'produit', label: 'Produit', type: 'select', list: 'detail' }, { id: 'paquets', label: 'Paquets vendus au détail', type: 'number' }],
-      line: function (f) { return 'Détail ' + f.produit + ' ' + Fd(f.date) + ' : ' + f.paquets + ' paq.'; } },
+    detail: { title: 'Vente au détail', icon: 'box', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'lignes', label: 'Paquets vendus au détail (laisser vide = rien)', type: 'lines', from: 'detail', qty: 'paquets' }],
+      line: function (f) { var l = f.lignes || [], n = l.reduce(function (a, x) { return a + (+x.paquets || 0); }, 0); return 'Détail ' + Fd(f.date) + ' : ' + l.length + ' produit(s), ' + n + ' paq.'; } },
     depense: { title: 'Dépense', icon: 'out', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'montant', label: 'Montant (DH)', type: 'number' }, { id: 'nature', label: 'Nature', type: 'select', list: 'naturesDepenses' }, { id: 'beneficiaire', label: 'Bénéficiaire', type: 'text', opt: true }, { id: 'observation', label: 'Observation', type: 'text', opt: true }],
       line: function (f) { return 'Dépense ' + f.montant + ' DH (' + f.nature + ')'; } },
     prime: { title: 'Prime / promo', icon: 'in', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'fournisseur', label: 'Fournisseur', type: 'select', list: 'fournisseurs' }, { id: 'montant', label: 'Montant (DH)', type: 'number' }, { id: 'nature', label: 'Nature', type: 'select', list: 'naturesPrimes' }, { id: 'mode', label: 'Mode', type: 'select', list: 'modesPrime' }, { id: 'numero', label: 'N° commande (si déduite)', type: 'number', opt: true }, { id: 'observation', label: 'Observation', type: 'text', opt: true }],
@@ -221,6 +221,12 @@
       return '<label>' + lab + '<select id="f_' + x.id + '"' + (x.refresh ? ' data-refresh="1"' : '') + '><option value=""></option>' +
         opts.map(function (o) { return '<option' + (o === v ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></label>';
     }
+    if (x.type === 'lines' && x.from) {
+      var ln = state.vals.lignes || {};
+      return '<div class="lbl">' + lab + '</div>' + list(x.from).map(function (p) {
+        return '<label class="inline"><span>' + esc(p) + '</span><input data-line="' + esc(p) + '" type="number" inputmode="numeric" min="0" value="' + esc(ln[p] || '') + '"></label>';
+      }).join('');
+    }
     if (x.type === 'lines') {
       var sup = state.vals.fournisseur, s = snap.stock || {}, iP = col(s, /^produit$/i), iF = col(s, /^fournisseur$/i);
       if (!sup) return '<p class="muted small">Choisissez le fournisseur pour voir ses produits.</p>';
@@ -291,7 +297,7 @@
       var f = FORMS[state.form], form = {}, miss = [];
       f.fields.forEach(function (x) {
         if (x.type === 'lines') {
-          form.lignes = Object.keys(state.vals.lignes || {}).map(function (p) { return { produit: p, cartouches: state.vals.lignes[p] }; });
+          form.lignes = Object.keys(state.vals.lignes || {}).map(function (p) { var o = { produit: p }; o[x.qty || 'cartouches'] = state.vals.lignes[p]; return o; });
           if (!form.lignes.length) miss.push('au moins un produit');
         } else { form[x.id] = state.vals[x.id] || ''; if (!x.opt && !form[x.id]) miss.push(x.label); }
       });

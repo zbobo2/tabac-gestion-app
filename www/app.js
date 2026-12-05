@@ -5,12 +5,12 @@
  * détail, orders to validate), Ventes = day / month / year, every date field has Auj. / Hier / any date, optimistic UI. */
 (function () {
   'use strict';
-  var VERSION = '0.4.2';
+  var VERSION = '0.6.1';
   var APP = { name: 'Tabac', ls: 'tabac_' };
   // Forms of the Saisir tab: action = API write; field types: date | number | text | select (list = snapshot list name, or opts) | lines | count
   var FORMS = {
-    depense: { title: 'Dépense', icon: 'money-out', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'montant', label: 'Montant (DH)', type: 'number' }, { id: 'nature', label: 'Nature', type: 'select', list: 'naturesDepenses' }, { id: 'beneficiaire', label: 'Bénéficiaire', type: 'text', opt: true }, { id: 'observation', label: 'Observation', type: 'text', opt: true }],
-      line: function (f) { return 'Dépense ' + f.montant + ' DH (' + f.nature + ')'; } },
+    depense: { title: 'Dépense', icon: 'money-out', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'montant', label: 'Montant (DH)', type: 'number' }, { id: 'nature', label: 'Catégorie', type: 'select', list: 'naturesDepenses' }, { id: 'periode', label: 'Période concernée (ex. Novembre 2026, IR 2025)', type: 'text', opt: true, datalist: periodes }, { id: 'beneficiaire', label: 'Bénéficiaire', type: 'text', opt: true }, { id: 'observation', label: 'Observation', type: 'text', opt: true }, { id: 'tiroir', label: 'Payée avec l\'argent du tiroir', type: 'check' }],
+      line: function (f) { return 'Dépense ' + f.montant + ' DH (' + f.nature + ')' + (f.tiroir ? ' · tiroir' : ''); } },
     prime: { title: 'Prime / promo', icon: 'money-in', fields: [{ id: 'date', label: 'Date', type: 'date' }, { id: 'fournisseur', label: 'Fournisseur', type: 'select', list: 'fournisseurs' }, { id: 'montant', label: 'Montant (DH)', type: 'number' }, { id: 'nature', label: 'Nature', type: 'select', list: 'naturesPrimes' }, { id: 'mode', label: 'Mode', type: 'select', list: 'modesPrime' }, { id: 'numero', label: 'N° commande (si déduite)', type: 'number', opt: true }, { id: 'observation', label: 'Observation', type: 'text', opt: true }],
       line: function (f) { return 'Prime ' + f.montant + ' DH (' + f.fournisseur + ')'; } },
     comptage: { title: 'Comptage du stock', icon: 'count', fields: [{ id: 'date', label: 'Date du comptage', type: 'date' }, { id: 'lignes', label: 'Remplir seulement les produits comptés (un ou plusieurs)', type: 'count' }],
@@ -22,7 +22,9 @@
     caisse: function (f) { return 'Caisse ' + Fd(f.date) + ' : ' + f.montant + ' DH'; },
     detail: function (f) { return 'Détail ' + Fd(f.date) + ' : ' + (f.lignes || []).length + ' produit(s)'; },
     cde: function (f) { return 'Commande ' + f.fournisseur + ' n° ' + f.numero; },
-    cdeEdit: function (f) { return 'Commande ' + f.fournisseur + ' n° ' + f.numero + ' modifiée'; }
+    cdeEdit: function (f) { return 'Commande ' + f.fournisseur + ' n° ' + f.numero + ' modifiée'; },
+    autre: function (f) { return f.type === 'Achat' ? 'Achat ' + f.produit + ' × ' + f.quantite + ' (' + f.paiement + ')' : 'Nouveau prix ' + f.produit; },
+    caisseMvt: function (f) { return f.type + ' ' + Fd(f.date) + ' : ' + f.montant + ' DH'; }
   };
   var ICONS = {
     'home': '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
@@ -51,7 +53,7 @@
   function Fd(k) { return F.day(k); }
   var LS = { cfg: APP.ls + 'cfg', snap: APP.ls + 'snap', outbox: APP.ls + 'outbox', compte: APP.ls + 'compte' };
   var state = { tab: 'home', day: '', loading: false, error: '', user: '', form: '', formErr: [], busy: false, vals: {}, q: '',
-    caisseEdit: false, caisseAdd: false, det: null, open: '', arm: '', v: { mode: 'mois', day: '', month: '', year: '' }, ar: { per: 'm1', from: '', to: '', sup: '' } };
+    caisseEdit: false, caisseAdd: false, det: null, open: '', arm: '', inv: false, av: { month: '', form: '', vals: {} }, tir: { mode: '', vals: {} }, v: { mode: 'mois', day: '', month: '', year: '' }, ar: { per: 'm1', from: '', to: '', sup: '' } };
   function load(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
   var cfg = load(LS.cfg) || { url: '', key: '', demo: true };
@@ -145,6 +147,19 @@
         o.calcule = Object.keys(o.lignes).reduce(function (a, p) { return a + o.lignes[p] * num(prix[p]); }, 0); o.retenu = o.calcule;
       });
     }
+    if (action === 'autre' && f.type === 'Achat') {
+      var A = snap.autres = snap.autres || { produits: [], mois: [], mvts: [] }, mt = Math.round(f.quantite * f.prixAchat * 100) / 100, be = Math.round(f.quantite * (f.prixVente - f.prixAchat) * 100) / 100;
+      A.mvts.push({ date: f.date, type: 'Achat', produit: f.produit, quantite: +f.quantite, prixAchat: f.prixAchat, prixVente: f.prixVente, fournisseur: f.fournisseur, paiement: f.paiement, observation: f.observation || '', montant: mt, benefice: be });
+      var mo = A.mois.filter(function (x) { return x.mois === f.date.slice(0, 7); })[0];
+      if (!mo) { mo = { mois: f.date.slice(0, 7), achats: 0, tiroir: 0, benefice: 0, n: 0 }; A.mois.push(mo); }
+      mo.achats += mt; mo.benefice += be; mo.n += 1; if (f.paiement === 'Tiroir') mo.tiroir += mt;
+    }
+    if (action === 'caisseMvt' && snap.caisse) {
+      var C = snap.caisse, row = { date: f.date, type: f.type, montant: +f.montant, billets: f.billets || '', pieces: f.pieces || '', observation: f.observation || '', attendu: '', ecart: '' };
+      if (f.type === 'Comptage') { if (C.last && f.date === today()) { row.attendu = C.attenduNow; row.ecart = Math.round((row.montant - C.attenduNow) * 100) / 100; } C.last = row; C.attenduNow = row.montant; C.depuis = { caisse: 0, sorties: 0 }; }
+      else if (C.last) { var sg = f.type === 'Ajout au tiroir' ? -1 : 1; C.attenduNow -= sg * f.montant; C.depuis.sorties += sg * +f.montant; }
+      C.rows.push(row);
+    }
     save(LS.snap, snap);
   }
 
@@ -232,9 +247,10 @@
       prods.sort(function (a, b) { return (num(ed[b]) > 0) - (num(ed[a]) > 0); });
       var armed = state.arm === k + '#annuler';
       return '<div class="sub"><div class="lbl">Date de commande</div>' + dateBar('oEdDate', state.vals.oEdDate || o.date) +
-        '<div class="lbl">Quantités (0 = retirer le produit)</div>' + prods.map(function (p) {
+        '<div class="seg"><button data-inv="0" class="' + (state.inv ? '' : 'on') + '">Produits</button><button data-inv="1" class="' + (state.inv ? 'on' : '') + '">Comme la facture</button></div>' +
+        (state.inv ? invoiceTable(o, ed) : '<div class="lbl">Quantités (0 = retirer le produit)</div>' + prods.map(function (p) {
           return '<label class="inline"><span>' + esc(p) + '</span><input data-ed="' + esc(p) + '" type="number" inputmode="numeric" min="0" value="' + esc(ed[p] || '') + '"></label>';
-        }).join('') + '<div class="small">Nouveau total calculé : <b id="oEdTot">' + esc(F.money(edTotal(o))) + '</b> <span class="muted">(avant : ' + esc(F.money(o.calcule)) + ')</span></div>' +
+        }).join('')) + '<div class="small">Nouveau total calculé : <b id="oEdTot">' + esc(F.money(edTotal(o))) + '</b> <span class="muted">(avant : ' + esc(F.money(o.calcule)) + ')</span></div>' +
         '<div class="btns"><button data-oclose="1">Fermer</button><button class="primary" data-oedit="' + esc(k) + '">Enregistrer</button></div>' +
         '<div class="btns">' + (o.statut === 'Validée' ? '<button data-ostat="' + esc(k) + '" data-v="Brouillon">Remettre en brouillon</button>' : '') +
         '<button class="danger' + (armed ? ' armed' : '') + '" data-ostat="' + esc(k) + '" data-v="Annulée">' + (armed ? 'Confirmer l\'annulation ?' : 'Annuler la commande') + '</button></div></div>';
@@ -278,7 +294,102 @@
     var h = snap.health ? '<div class="health ' + snap.health.level + '">' + snap.health.items.map(function (i) { return esc(i.text); }).join(' · ') + '</div>' : '';
     return dateBar('hDay', day) + caisseCard(day) + detailCard(day) +
       (late ? '<div class="warnline">' + icon('alert') + ' Dernière caisse saisie : ' + esc(Fd(snap.newest)) + '</div>' : '') +
-      aValider() + homeKpis() + alerts() + h;
+      aValider() + tiroirCard() + homeKpis() + alerts() + h;
+  }
+
+  /* ── V11: tiroir (Accueil), autres ventes (Saisir), commande « comme la facture » ── */
+  function dec(n) { n = num(n); return String(Math.round(n * 1000) / 1000).replace('.', ','); }
+  function m2(n) { return num(n).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function signed(n) { return (n > 0 ? '+' : '') + F.money(n); }
+  function periodes() {
+    var t = today(), y = +t.slice(0, 4), mi = +t.slice(5, 7) - 1, cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
+    var prev = mi === 0 ? cap(MOIS[11]) + ' ' + (y - 1) : cap(MOIS[mi - 1]) + ' ' + y;
+    return [prev, cap(MOIS[mi]) + ' ' + y, 'IR ' + (y - 1), 'Année ' + y, 'Année ' + (y - 1)];
+  }
+  function tiroirCard() {
+    var C = snap.caisse;
+    if (!C) return '';
+    var T = state.tir, v = T.vals, out = '<div class="card quick"><div class="lbl">' + icon('money') + ' Tiroir</div>';
+    if (C.last) {
+      out += '<div class="small">Dernier comptage : <b>' + esc(Fd(C.last.date)) + '</b> — ' + esc(F.money(C.last.montant)) + (C.last.ecart !== '' && C.last.ecart !== undefined ? ' · écart <b class="' + (Math.abs(C.last.ecart) > 0.5 ? 'warntxt' : '') + '">' + esc(signed(C.last.ecart)) + '</b>' : '') + '</div>' +
+        '<div class="small muted">Attendu maintenant : <b>' + esc(F.money(C.attenduNow)) + '</b> (+ caisse ' + esc(F.money((C.depuis || {}).caisse || 0)) + ' − sorties ' + esc(F.money((C.depuis || {}).sorties || 0)) + ')</div>';
+    } else out += '<div class="small muted">Aucun comptage : le premier sert de départ.</div>';
+    if (T.mode === 'count') {
+      var tot = v.tot ? num(v.tot) : num(v.b) + num(v.p), live = C.last && (v.date || today()) === today() && (v.tot || v.b || v.p);
+      out += '<div class="sub">' + dateBar('tDate', v.date || today()) +
+        '<label>Total compté (DH)<input id="tTot" type="number" inputmode="decimal" step="any" value="' + esc(v.tot || '') + '" placeholder="ou billets + pièces"></label>' +
+        '<div class="inrow"><label>Billets<input id="tB" type="number" inputmode="decimal" step="any" value="' + esc(v.b || '') + '"></label><label>Pièces<input id="tP" type="number" inputmode="decimal" step="any" value="' + esc(v.p || '') + '"></label></div>' +
+        '<div class="small" id="tLive">' + (live ? 'Compté ' + esc(F.money(tot)) + ' · attendu ' + esc(F.money(C.attenduNow)) + ' · écart <b>' + esc(signed(Math.round((tot - C.attenduNow) * 100) / 100)) + '</b>' : '') + '</div>' +
+        '<div class="btns"><button data-tback="1">Annuler</button><button class="primary" id="tSave">Enregistrer</button></div></div>';
+    } else if (T.mode === 'out') {
+      out += '<div class="sub"><div class="chips">' + ['Retrait pour le perso', 'Vers banque', 'Ajout au tiroir'].map(function (x) { return '<button data-ttype="' + esc(x) + '" class="' + (v.type === x ? 'on' : '') + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
+        dateBar('tDate', v.date || today()) + '<label>Montant (DH)<input id="tMt" type="number" inputmode="decimal" step="any" value="' + esc(v.mt || '') + '"></label>' +
+        '<label>Observation <span class="muted small">(option)</span><input id="tObs" value="' + esc(v.obs || '') + '"></label>' +
+        '<p class="small muted">Ce n\'est pas une dépense. Dépense payée du tiroir : Saisir › Dépense, cocher « tiroir ».</p>' +
+        '<div class="btns"><button data-tback="1">Annuler</button><button class="primary" id="tSave">Enregistrer</button></div></div>';
+    } else out += '<div class="btns"><button id="tOut" class="ghost">Sortie / ajout</button><button id="tCount" class="primary">Compter le tiroir</button></div>';
+    return out + '</div>';
+  }
+  function readTir() { var v = state.tir.vals; [['tTot', 'tot'], ['tB', 'b'], ['tP', 'p'], ['tMt', 'mt'], ['tObs', 'obs']].forEach(function (x) { if ($(x[0])) v[x[1]] = $(x[0]).value.trim(); }); }
+  function avProd(name) { return ((snap.autres || {}).produits || []).filter(function (p) { return p.produit === name; })[0]; }
+  function avForm() {
+    var A = snap.autres || {}, V = state.av.vals, p = avProd(V.produit), kind = state.av.form, cats = {};
+    (A.produits || []).forEach(function (x) { (cats[x.categorie || 'Autre'] = cats[x.categorie || 'Autre'] || []).push(x.produit); });
+    var sel = '<label>Produit<select id="avProd"><option value=""></option>' + Object.keys(cats).map(function (c) {
+      return '<optgroup label="' + esc(c) + '">' + cats[c].map(function (n) { return '<option' + (n === V.produit ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</optgroup>'; }).join('') + '</select></label>';
+    var out = '<div class="sub">' + dateBar('avDate', V.date || today()) + sel;
+    if (p && kind === 'achat') {
+      out += '<label>Quantité (unités' + (/recharge/i.test(p.categorie) ? ' = DH de recharge' : '') + ')<input id="avQ" type="number" inputmode="decimal" step="any" value="' + esc(V.q || '') + '"></label>' +
+        '<label>Montant payé (DH) <span class="muted small">(vide = quantité × ' + esc(dec(p.pa)) + ')</span><input id="avMt" type="number" inputmode="decimal" step="any" value="' + esc(V.mt || '') + '"></label>' +
+        '<label>Prix vente / unité<input id="avPv" type="number" inputmode="decimal" step="any" value="' + esc(V.pv !== undefined ? V.pv : p.pv) + '"></label>' +
+        '<div class="small" id="avInfo">' + avInfo(p) + '</div>' +
+        '<label>Fournisseur<input id="avF" value="' + esc(V.f !== undefined ? V.f : p.fournisseur) + '"></label>' +
+        '<div class="lbl">Paiement</div><div class="chips">' + list('paiementsAV').map(function (x) { return '<button data-avpay="' + esc(x) + '" class="' + (V.pay === x ? 'on' : '') + '">' + esc(x) + '</button>'; }).join('') + '</div>' +
+        '<label>Observation <span class="muted small">(option)</span><input id="avObs" value="' + esc(V.obs || '') + '"></label>';
+    }
+    if (p && kind === 'prix') {
+      out += '<div class="small muted">Actuel : achat ' + esc(dec(p.pa)) + ' · vente ' + esc(dec(p.pv)) + ' DH / unité</div>' +
+        '<label>Nouveau prix vente / unité<input id="avNpv" type="number" inputmode="decimal" step="any" value="' + esc(V.npv || '') + '"></label>' +
+        '<label>Nouveau prix achat / unité <span class="muted small">(option)</span><input id="avNpa" type="number" inputmode="decimal" step="any" value="' + esc(V.npa || '') + '"></label>';
+    }
+    return out + '<div class="btns"><button data-avf="">Annuler</button><button class="primary" id="avSave"' + (p ? '' : ' disabled') + '>Enregistrer</button></div></div>';
+  }
+  function avNums(p) { var V = state.av.vals, q = num(V.q), pa = num(V.mt) > 0 && q > 0 ? num(V.mt) / q : p.pa, pv = V.pv !== undefined && V.pv !== '' ? num(V.pv) : p.pv; return { q: q, pa: pa, pv: pv, mt: q * pa, be: q * (pv - pa) }; }
+  function avInfo(p) { var n = avNums(p); return 'Achat / unité ' + esc(dec(n.pa)) + ' · total ' + esc(F.money(n.mt)) + ' · bénéfice prévu <b>' + esc(F.money(n.be)) + '</b>'; }
+  function readAv() { var V = state.av.vals; [['avProd', 'produit'], ['avQ', 'q'], ['avMt', 'mt'], ['avPv', 'pv'], ['avF', 'f'], ['avObs', 'obs'], ['avNpv', 'npv'], ['avNpa', 'npa']].forEach(function (x) { if ($(x[0])) V[x[1]] = $(x[0]).value.trim(); }); }
+  function avView() {
+    if (!snap) return '<p class="muted">Pas encore de données.</p>';
+    var A = snap.autres || { produits: [], mois: [], mvts: [] }, m = state.av.month || today().slice(0, 7);
+    var mo = (A.mois || []).filter(function (x) { return x.mois === m; })[0] || { achats: 0, tiroir: 0, benefice: 0, n: 0 };
+    var card = function (l, v, d) { return '<div class="card"><div class="lbl">' + esc(l) + '</div><div class="num sm">' + v + '</div>' + (d ? '<div class="d muted">' + esc(d) + '</div>' : '') + '</div>'; };
+    var mv = (A.mvts || []).filter(function (x) { return x.date.slice(0, 7) === m; }).slice().reverse();
+    return '<button class="link" data-tab="add">‹ Saisir</button><h2>Autres ventes</h2><p class="small muted">Eau, boissons, biscuits, recharges — résumé du mois.</p>' +
+      '<div class="datebar"><button data-avnav="-1">‹</button><input type="month" id="avMonth" value="' + esc(m) + '"><button data-avnav="1">›</button></div>' +
+      '<h3>' + esc(monthLabel(m)) + '</h3><div class="grid">' + card('Achats', numH(F.money(mo.achats)), mo.n + ' achat(s)') + card('Bénéfice prévu', numH(F.money(mo.benefice)), 'quantité × (vente − achat)') +
+      card('Payé du tiroir', numH(F.money(mo.tiroir))) + '</div>' +
+      (state.av.form ? '<h3>' + (state.av.form === 'achat' ? 'Achat / stock' : 'Changer un prix') + '</h3>' + avForm()
+        : '<div class="btns"><button data-avf="prix" class="ghost">Changer un prix</button><button data-avf="achat" class="primary">+ Achat / stock</button></div>') +
+      '<h3>Mouvements du mois <span class="pill">' + mv.length + '</span></h3>' + (mv.length ? mv.map(function (x) {
+        return '<div class="row"><b>' + esc(x.produit) + '</b> <span class="muted small">' + esc(Fd(x.date)) + ' · ' + esc(x.type) + '</span><br><span class="small">' +
+          (x.type === 'Achat' ? esc(F.int(x.quantite)) + ' u · ' + esc(F.money(x.montant)) + ' · bénéfice ' + esc(F.money(x.benefice)) + ' · ' + esc(x.paiement) + (x.fournisseur ? ' · ' + esc(x.fournisseur) : '')
+            : 'prix ' + (x.prixAchat ? 'achat ' + esc(dec(x.prixAchat)) + ' ' : '') + (x.prixVente ? 'vente ' + esc(dec(x.prixVente)) : '')) + '</span></div>';
+      }).join('') : '<p class="muted small">Rien ce mois.</p>') +
+      '<details><summary class="lbl">Prix actuels (' + (A.produits || []).length + ')</summary><div class="tbl"><table><tr><th>Produit</th><th>Achat</th><th>Vente</th><th>Marge</th></tr>' +
+      (A.produits || []).map(function (p) { return '<tr><td>' + esc(p.produit) + '</td><td>' + esc(dec(p.pa)) + '</td><td>' + esc(dec(p.pv)) + '</td><td>' + esc(dec(p.pv - p.pa)) + '</td></tr>'; }).join('') + '</table></div></details>';
+  }
+  // Order lines grouped by the supplier invoice code (Stock « Code facture »), in the invoice order (Feuille 1)
+  function invoiceTable(o, ed) {
+    var s = snap.stock || {}, iP = col(s, /^produit$/i), iC = col(s, /^code facture/i), codeOf = {}, prix = (snap.cdePrix || {})[o.fournisseur] || {}, g = {};
+    (s.rows || []).forEach(function (r) { if (iC >= 0 && r[iC]) codeOf[r[iP]] = String(r[iC]); });
+    Object.keys(ed).forEach(function (p) { var q = num(ed[p]); if (!q) return; var c = codeOf[p] || p, x = g[c] = g[c] || { n: 0, t: 0, pu: {}, prods: [] }; x.n += q; x.t += q * num(prix[p]); x.pu[num(prix[p])] = 1; x.prods.push(p); });
+    var ord = snap.codeOrder || [], rank = function (c) { var i = ord.indexOf(c); return i < 0 ? 999 : i; };
+    var keys = Object.keys(g).sort(function (a, b) { return rank(a) - rank(b) || (a < b ? -1 : 1); }), tn = 0, tt = 0;
+    var rows = keys.map(function (c) {
+      var x = g[c], pus = Object.keys(x.pu); tn += x.n; tt += x.t;
+      return '<tr><td><b>' + esc(c) + '</b>' + (x.prods.length > 1 || x.prods[0] !== c ? '<br><span class="small muted">' + esc(x.prods.join(' + ')) + '</span>' : '') + '</td><td>' + esc(pus.length === 1 ? m2(pus[0]) : 'moy. ' + m2(x.t / x.n)) + '</td><td>' + esc(x.n) + '</td><td>' + esc(m2(x.t)) + '</td></tr>';
+    }).join('');
+    return '<div class="tbl"><table><tr><th>CDE</th><th>P UC</th><th>NBRE</th><th>PTC</th></tr>' + rows + '<tr><td><b>Total</b></td><td></td><td><b>' + tn + '</b></td><td><b>' + esc(m2(tt)) + '</b></td></tr></table></div>' +
+      (o.facture ? '<div class="small muted">Facturé : ' + esc(m2(o.facture)) + ' DH</div>' : '');
   }
 
   /* ── Ventes: jour / mois / année ── */
@@ -428,7 +539,10 @@
         return '<label class="inline"><span>' + esc(r[iP]) + '</span><input data-line="' + esc(r[iP]) + '" type="number" inputmode="numeric" min="0" value="' + esc(lines[r[iP]] || '') + '"></label>';
       }).join('');
     }
-    return '<label>' + lab + '<input id="f_' + x.id + '" type="' + x.type + '"' + (x.type === 'number' ? ' inputmode="decimal" step="any"' : '') + ' value="' + esc(v) + '"></label>';
+    if (x.type === 'check') return '<label class="chk"><input id="f_' + x.id + '" type="checkbox"' + (v ? ' checked' : '') + '> ' + esc(x.label) + '</label>';
+    var dl = x.datalist ? x.datalist() : null;
+    return '<label>' + lab + '<input id="f_' + x.id + '" type="' + x.type + '"' + (x.type === 'number' ? ' inputmode="decimal" step="any"' : '') + (dl ? ' list="dl_' + x.id + '" autocomplete="off"' : '') + ' value="' + esc(v) + '"></label>' +
+      (dl ? '<datalist id="dl_' + x.id + '">' + dl.map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist>' : '');
   }
   function readForm() {
     if (!state.form) return;
@@ -440,7 +554,8 @@
         var c = state.vals.count || {};
         document.querySelectorAll('[data-cnt]').forEach(function (i) { var p = i.dataset.cnt; c[p] = c[p] || { ct: '', vr: '' }; c[p][i.dataset.k] = i.value; });
         state.vals.count = c;
-      } else if ($('f_' + x.id)) state.vals[x.id] = $('f_' + x.id).value.trim();
+      } else if (x.type === 'check') { if ($('f_' + x.id)) state.vals[x.id] = $('f_' + x.id).checked; }
+      else if ($('f_' + x.id)) state.vals[x.id] = $('f_' + x.id).value.trim();
     });
   }
   function formView() {
@@ -451,7 +566,8 @@
   }
   function addView() {
     var pend = outbox();
-    return '<h2>Saisir</h2><p class="small muted">Caisse, détail et commandes à valider : page Accueil.</p><div class="tiles">' + Object.keys(FORMS).map(function (a) { return '<button class="tile" data-form="' + a + '">' + icon(FORMS[a].icon) + '<span>' + esc(FORMS[a].title) + '</span></button>'; }).join('') + '</div>' +
+    return '<h2>Saisir</h2><p class="small muted">Caisse, détail et commandes à valider : page Accueil.</p><div class="tiles">' + Object.keys(FORMS).map(function (a) { return '<button class="tile" data-form="' + a + '">' + icon(FORMS[a].icon) + '<span>' + esc(FORMS[a].title) + '</span></button>'; }).join('') +
+      '<button class="tile" data-tab="av">' + icon('sale') + '<span>Autres ventes (eau, boissons, recharges…)</span></button></div>' +
       (pend.length ? '<h3>En attente</h3>' + pend.map(function (x) {
         return '<div class="row' + (x.errors ? ' bad' : '') + '">' + esc(x.label) + (x.errors ? ' — ' + esc(x.errors.join(', ')) + ' <button class="link" data-drop="' + esc(x.opId) + '">Retirer</button>' : ' — envoi…') + '</div>';
       }).join('') : '');
@@ -471,7 +587,7 @@
       '<button data-tab="set" aria-label="Réglages">' + icon('settings') + '</button></span>';
     var y = window.scrollY;
     $('main').innerHTML = (state.error ? '<div class="err">' + esc(state.error) + '</div>' : '') +
-      (state.form ? formView() : state.tab === 'add' ? addView() : state.tab === 'money' ? argent() : state.tab === 'stock' ? stockView() : state.tab === 'ventes' ? ventes() : state.tab === 'set' ? settings() : home());
+      (state.form ? formView() : state.tab === 'add' ? addView() : state.tab === 'money' ? argent() : state.tab === 'stock' ? stockView() : state.tab === 'ventes' ? ventes() : state.tab === 'set' ? settings() : state.tab === 'av' ? avView() : home());
     window.scrollTo(0, y);
     $('nav').innerHTML = TABS.map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (state.tab === t[0] ? 'on' : '') + '">' + icon(t[2]) + '<span>' + t[1] + '</span></button>'; }).join('');
     bind();
@@ -483,6 +599,8 @@
     else if (id === 'oEdDate') { readEd(); state.vals.oEdDate = v; }
     else if (id === 'oDate') { state.vals.oDate = v; if ($('oFact')) state.vals.oFact = $('oFact').value; }
     else if (id.indexOf('f_') === 0) { readForm(); state.vals[id.slice(2)] = v; }
+    else if (id === 'tDate') { readTir(); state.tir.vals.date = v; }
+    else if (id === 'avDate') { readAv(); state.av.vals.date = v; }
     render();
   }
   function readEd() { if (!state.vals.ed) return; document.querySelectorAll('[data-ed]').forEach(function (i) { state.vals.ed[i.dataset.ed] = i.value === '' ? 0 : +i.value; }); }
@@ -531,7 +649,7 @@
         submit('cde', act === 'valider' ? { fournisseur: o.fournisseur, numero: o.numero, statut: 'Validée' } : { fournisseur: o.fournisseur, numero: o.numero, statutCheque: 'Encaissé' });
         return;
       }
-      state.arm = ''; state.vals = {};
+      state.arm = ''; state.vals = {}; state.inv = false;
       state.open = state.open === k + '#' + act ? '' : k + '#' + act; render();
     });
     on('[data-oclose]', function () { state.open = ''; state.vals = {}; state.arm = ''; render(); });
@@ -566,6 +684,63 @@
       }
       state.open = ''; submit('cde', f);
     });
+    // V11: invoice view toggle
+    on('[data-inv]', function (b) { readEd(); state.inv = b.dataset.inv === '1'; render(); });
+    // V11: tiroir
+    if ($('tCount')) $('tCount').onclick = function () { state.tir = { mode: 'count', vals: {} }; render(); $('tTot').focus(); };
+    if ($('tOut')) $('tOut').onclick = function () { state.tir = { mode: 'out', vals: { type: 'Retrait pour le perso' } }; render(); };
+    on('[data-tback]', function () { state.tir = { mode: '', vals: {} }; render(); });
+    on('[data-ttype]', function (b) { readTir(); state.tir.vals.type = b.dataset.ttype; render(); });
+    ['tTot', 'tB', 'tP'].forEach(function (id) { if ($(id)) $(id).oninput = function () {
+      readTir(); var v = state.tir.vals, C = snap.caisse || {}, tot = v.tot ? num(v.tot) : num(v.b) + num(v.p);
+      if ($('tLive') && C.last && (v.date || today()) === today()) $('tLive').innerHTML = 'Compté ' + esc(F.money(tot)) + ' · attendu ' + esc(F.money(C.attenduNow)) + ' · écart <b>' + esc(signed(Math.round((tot - C.attenduNow) * 100) / 100)) + '</b>';
+    }; });
+    if ($('tSave')) $('tSave').onclick = function () {
+      readTir();
+      var T = state.tir, v = T.vals, f = { date: v.date || today() }, saved = JSON.parse(JSON.stringify(T));
+      if (T.mode === 'count') {
+        if (!(v.tot || v.b || v.p)) { toast('Total compté manquant'); return; }
+        f.type = 'Comptage';
+        if (v.b) f.billets = v.b;
+        if (v.p) f.pieces = v.p;
+        f.montant = v.tot ? v.tot : String(num(v.b) + num(v.p));
+        if (!(num(f.montant) >= 0)) { toast('Total invalide'); return; }
+      } else {
+        f.type = v.type; f.montant = v.mt; if (v.obs) f.observation = v.obs;
+        if (!f.type) { toast('Choisir le mouvement'); return; }
+        if (!(num(v.mt) > 0)) { toast('Montant invalide'); return; }
+      }
+      state.tir = { mode: '', vals: {} };
+      submit('caisseMvt', f).then(function (ok) { if (!ok) { state.tir = saved; render(); } });
+    };
+    // V11: autres ventes
+    on('[data-avf]', function (b) { state.av.form = b.dataset.avf; state.av.vals = {}; render(); });
+    on('[data-avnav]', function (b) { var m = state.av.month || today().slice(0, 7), d = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1 + +b.dataset.avnav, 1); state.av.month = d.getFullYear() + '-' + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1); render(); });
+    if ($('avMonth')) $('avMonth').onchange = function () { if ($('avMonth').value) { state.av.month = $('avMonth').value; render(); } };
+    if ($('avProd')) $('avProd').onchange = function () { readAv(); var V = state.av.vals; delete V.pv; delete V.f; render(); };
+    on('[data-avpay]', function (b) { readAv(); state.av.vals.pay = b.dataset.avpay; render(); });
+    ['avQ', 'avMt', 'avPv'].forEach(function (id) { if ($(id)) $(id).oninput = function () { readAv(); var p = avProd(state.av.vals.produit); if (p && $('avInfo')) $('avInfo').innerHTML = avInfo(p); }; });
+    if ($('avSave')) $('avSave').onclick = function () {
+      readAv();
+      var V = state.av.vals, p = avProd(V.produit), kind = state.av.form, f, saved = { form: kind, vals: JSON.parse(JSON.stringify(V)) };
+      if (!p) { toast('Choisir un produit'); return; }
+      if (kind === 'achat') {
+        var n = avNums(p);
+        if (!(n.q > 0)) { toast('Quantité invalide'); return; }
+        if (!V.pay) { toast('Choisir le paiement'); return; }
+        if (!(n.pv > 0)) { toast('Prix vente invalide'); return; }
+        f = { type: 'Achat', date: V.date || today(), produit: p.produit, quantite: n.q, prixAchat: Math.round(n.pa * 10000) / 10000, prixVente: n.pv, fournisseur: V.f !== undefined ? V.f : p.fournisseur, paiement: V.pay };
+        if (V.obs) f.observation = V.obs;
+      } else {
+        if (!(num(V.npv) > 0) && !(num(V.npa) > 0)) { toast('Nouveau prix manquant'); return; }
+        f = { type: 'Prix', date: V.date || today(), produit: p.produit };
+        if (num(V.npv) > 0) f.prixVente = num(V.npv);
+        if (num(V.npa) > 0) f.prixAchat = num(V.npa);
+        p.pv = f.prixVente || p.pv; p.pa = f.prixAchat || p.pa;
+      }
+      state.av.form = ''; state.av.vals = {};
+      submit('autre', f).then(function (ok) { if (!ok) { state.av.form = saved.form; state.av.vals = saved.vals; render(); } });
+    };
     // Ventes
     on('[data-vmode]', function (b) { state.v.mode = b.dataset.vmode; render(); });
     on('[data-vyear]', function (b) { state.v.year = b.dataset.vyear; render(); });
@@ -596,6 +771,7 @@
           form.lignes = Object.keys(c).filter(function (p) { return c[p].ct !== '' || c[p].vr !== ''; }).map(function (p) { var o = { produit: p }; if (c[p].ct !== '') o.cartons = c[p].ct; if (c[p].vr !== '') o.vrac = c[p].vr; return o; });
           if (!form.lignes.length) miss.push('au moins un produit compté');
         } else if (x.type === 'date') { form[x.id] = state.vals[x.id] || ($('f_' + x.id) && $('f_' + x.id).value) || today(); }
+        else if (x.type === 'check') { form[x.id] = !!state.vals[x.id]; }
         else { form[x.id] = state.vals[x.id] || ''; if (!x.opt && !form[x.id]) miss.push(x.label); }
       });
       if (miss.length) { state.formErr = ['À remplir : ' + miss.join(', ')]; render(); return; }

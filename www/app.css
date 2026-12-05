@@ -91,3 +91,7 @@ tr[data-vday], tr[data-vmonth] { cursor: pointer; }
 .card.alert { border-color: var(--warn); } .card.alert .num { color: var(--warn); }
 button.danger { color: var(--bad); border-color: var(--bad); background: var(--surface); } button.danger.armed { background: var(--bad); color: #fff; }
 .btns button { flex: 1; }
+/* V11 */
+.inrow label { flex: 1; min-width: 0; } .inrow label input { width: 100%; font-size: 18px; min-height: 44px; }
+details { margin: 12px 0; } details summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; }
+.sub .seg { margin-top: 8px; }

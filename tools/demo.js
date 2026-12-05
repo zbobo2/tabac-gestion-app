@@ -33,12 +33,13 @@ for (let d = new Date(FROM); d <= TODAY; d.setDate(d.getDate() + 1)) {
 }
 
 // ---- stock
-const stock = { head: ['Produit', 'Vendu au détail ?', 'Fournisseur', 'Paquets (ou unités) par colis', 'Prix achat colis (auto : feuille Prix achat)', 'Prix achat paquet', 'Prix vente paquet', 'Marge / paquet', 'Marge %', 'STOCK ESTIMÉ (paquets)', 'En cartons', 'Couverture (jours)', 'Statut', 'Valeur stock (achat)', 'Valeur stock (vente)', 'Stock cible manuel (option)'], rows: [] };
+const stock = { head: ['Produit', 'Vendu au détail ?', 'Fournisseur', 'Paquets (ou unités) par colis', 'Prix achat colis (auto : feuille Prix achat)', 'Prix achat paquet', 'Prix vente paquet', 'Marge / paquet', 'Marge %', 'STOCK ESTIMÉ (paquets)', 'En cartons', 'Couverture (jours)', 'Statut', 'Valeur stock (achat)', 'Valeur stock (vente)', 'Stock cible manuel (option)', 'Code facture'], rows: [] };
+const CODES = ['ATR', 'ATR', 'ATG', 'SAH', 'SAH', 'MED', 'MEDM', 'OAS', 'OAS', 'RIF', 'RIF', 'PAP', ''];   // invented invoice codes
 const STATUTS = ['🟢 OK', '🟢 OK', '🟢 OK', '🟠 Bas', '🔴 Critique', '⚪ À compter'];
 PRODUITS.forEach(([p, f, det, pa, pv], i) => {
   const st = STATUTS[i % STATUTS.length], q = st[0] === '🔴' ? 20 : st[0] === '🟠' ? 60 : Math.round(between(100, 600) / 10) * 10;
   const cov = st[0] === '⚪' ? '' : Math.round(st[0] === '🔴' ? between(1, 3) : st[0] === '🟠' ? between(4, 7) : between(10, 30));
-  stock.rows.push([p, det, f, 10, pa * 10, pa, pv, r2(pv - pa), (pv - pa) / pv, q, Math.floor(q / 10) + ' ct' + (q % 10 ? ' + ' + (q % 10) : ''), cov, st, r2(q * pa), r2(q * pv), '']);
+  stock.rows.push([p, det, f, 10, pa * 10, pa, pv, r2(pv - pa), (pv - pa) / pv, q, Math.floor(q / 10) + ' ct' + (q % 10 ? ' + ' + (q % 10) : ''), cov, st, r2(q * pa), r2(q * pv), '', CODES[i]]);
 });
 
 // ---- orders + cheques (last 6 weeks), recap per supplier
@@ -108,17 +109,37 @@ const detailDays = {};
 m.detail.forEach((v, i) => { if (!v) return; const d = new Date(FROM); d.setDate(d.getDate() + i); const o = {};
   PRODUITS.filter((p) => p[2] === 'Oui').forEach((p) => { const q = Math.floor(between(0, 4)); if (q) o[p[0]] = q; }); detailDays[key(d)] = o; });
 
+// ---- V11: autres ventes (invented products), tiroir counts, invoice code order
+const AV = [['Eau 1,5L', 'Eau', 'Grossiste X', 3.5, 5], ['Eau 0,5L', 'Eau', 'Grossiste X', 1.5, 3], ['Soda 1L', 'Boissons', 'Grossiste Y', 7, 8], ['Soda canette', 'Boissons', 'Grossiste Y', 4.5, 5],
+  ['Chewing-gum', 'Biscuits / chewing-gum', 'Grossiste Z', 0.8, 1], ['Biscuit', 'Biscuits / chewing-gum', 'Grossiste Z', 1.25, 1.5], ['Recharge opérateur 1', 'Recharges', '', 0.93, 1], ['Recharge opérateur 2', 'Recharges', '', 0.935, 1]];
+const mvts = [];
+[[3, 0, 120, 'Tiroir'], [5, 2, 48, 'Perso'], [9, 4, 200, 'Tiroir'], [12, 6, 1000, 'Banque'], [18, 1, 60, 'Tiroir'], [22, 3, 72, 'Perso'], [26, 7, 500, 'Banque']].forEach(([d, i, q, pay], n) => {
+  const p = AV[i];
+  mvts.push({ row: 5 + n, date: key(new Date(2026, 10, d)), type: 'Achat', produit: p[0], quantite: q, prixAchat: p[3], prixVente: p[4], fournisseur: p[2], paiement: pay, observation: '', montant: r2(q * p[3]), benefice: r2(q * (p[4] - p[3])) });
+});
+const avMois = ['2026-11', '2026-12'].map((mo) => { const l = mvts.filter((x) => x.date.slice(0, 7) === mo); return { mois: mo, achats: r2(l.reduce((a, x) => a + x.montant, 0)), tiroir: r2(l.filter((x) => x.paiement === 'Tiroir').reduce((a, x) => a + x.montant, 0)), benefice: r2(l.reduce((a, x) => a + x.benefice, 0)), n: l.length }; });
+const autres = { produits: AV.map((p) => ({ produit: p[0], categorie: p[1], fournisseur: p[2], pa: p[3], pv: p[4] })), mois: avMois, mvts };
+const caRange = (a, b) => m.ca.reduce((s, v, i) => { const d = new Date(FROM); d.setDate(d.getDate() + i); const k = key(d); return k > a && k <= b ? s + v : s; }, 0);
+const c1 = { row: 5, date: '2026-11-20', type: 'Comptage', montant: 2500, billets: 2300, pieces: 200, observation: '', qui: 'Démo', attendu: '', ecart: '' };
+const out1 = { row: 6, date: '2026-11-22', type: 'Retrait pour le perso', montant: 8000, billets: '', pieces: '', observation: '', qui: 'Démo', attendu: '', ecart: '' };
+const out2 = { row: 7, date: '2026-11-25', type: 'Vers banque', montant: 15000, billets: '', pieces: '', observation: '', qui: 'Démo', attendu: '', ecart: '' };
+const att2 = r2(2500 + caRange('2026-11-20', '2026-11-27') - 23000), c2 = { row: 8, date: '2026-11-27', type: 'Comptage', montant: r2(att2 - 40), billets: '', pieces: '', observation: '', qui: 'Démo', attendu: att2, ecart: -40 };
+const sinceCa = caRange('2026-11-27', key(TODAY));
+const caisse = { rows: [c1, out1, out2, c2], last: c2, depuis: { caisse: sinceCa, sorties: 0 }, attenduNow: r2(c2.montant + sinceCa) };
+
 const snap = {
   at: TODAY.toISOString(), today: key(TODAY), newest: key(new Date(2026, 10, 29)),
   days: { from: key(FROM), to: key(TODAY), n: m.ca.length, m },
-  stock, fournisseurs: { cheques, recap }, mensuel, objectifs, commandes, detailDays, cdePrix, primesRows,
+  stock, fournisseurs: { cheques, recap }, mensuel, objectifs, commandes, detailDays, cdePrix, primesRows, autres, caisse,
+  codeOrder: ['ATR', 'ATG', 'SAH', 'MED', 'MEDM', 'OAS', 'RIF', 'PAP'],
   params: { tauxTva: 0.2, tauxIr: 0.0025 }, raisons: ['Prime', 'Erreur de prix', 'Hausse de prix', 'Erreur fournisseur', 'Frais', 'Autre'],
   lists: {
     fournisseurs: SUP, comptes: ['Espèces', 'Banque 1', 'Banque 2'],
     detail: PRODUITS.filter((p) => p[2] === 'Oui').map((p) => p[0]),
     naturesPrimes: ["Prime d'objectif", 'Promotion', 'Remise fin de mois', 'Ristourne', 'Marchandise gratuite', 'Autre'],
     modesPrime: ['Déduite (facture brute)', 'Déduite (facture déjà nette)', 'Reçue séparément', 'Marchandise gratuite'],
-    naturesDepenses: ['Loyer', 'Salaires', 'Électricité/Eau', 'Transport', 'Entretien', 'Emballage', 'Taxes', 'Frais bancaires', 'Autre'],
+    naturesDepenses: ['Électricité', 'Eau', 'Wifi / Internet', 'Taxe professionnelle', 'Comptable', 'Impôt IR', 'Frais bancaires', 'Remise client', 'Loyer', 'Salaires', 'Transport', 'Entretien', 'Emballage', 'Autre'],
+    mvtsCaisse: ['Comptage', 'Retrait pour le perso', 'Vers banque', 'Dépense payée du tiroir', 'Achat payé du tiroir', 'Ajout au tiroir'], paiementsAV: ['Tiroir', 'Perso', 'Banque', 'Chèque'],
     produits: PRODUITS.map((p) => p[0])
   },
   health: { level: 'ok', items: [{ level: 'ok', text: 'Démo — données inventées' }] }

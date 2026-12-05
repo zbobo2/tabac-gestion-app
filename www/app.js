@@ -5,7 +5,7 @@
  * détail, orders to validate), Ventes = day / month / year, every date field has Auj. / Hier / any date, optimistic UI. */
 (function () {
   'use strict';
-  var VERSION = '0.6.1';
+  var VERSION = '0.6.2';
   var APP = { name: 'Tabac', ls: 'tabac_' };
   // Forms of the Saisir tab: action = API write; field types: date | number | text | select (list = snapshot list name, or opts) | lines | count
   var FORMS = {
@@ -188,7 +188,7 @@
   /* ── Accueil: caisse, détail, à valider ── */
   function caisseCard(day) {
     var v = dayValue('ca', day), has = dayValue('jours', day) > 0 || v > 0, head = '<div class="lbl">Montant caisse — ' + esc(dayLabel(day)) + '</div>';
-    if (has && state.caisseAdd) {
+    if (state.caisseAdd) {
       return '<div class="card quick">' + head + '<div class="small muted">Ajouter ce qui a été reçu depuis le dernier montant</div>' +
         '<div class="chips">' + [100, 200, 500, 1000].map(function (x) { return '<button data-cadd="' + x + '">+' + x + '</button>'; }).join('') + '</div>' +
         '<div class="inrow"><input id="qAdd" type="number" inputmode="decimal" step="any" placeholder="Montant reçu (DH)" value="' + esc(state.vals.add || '') + '">' +
@@ -196,12 +196,12 @@
         '<div class="small" id="qAddSum">' + esc(F.money(v)) + ' + ' + esc(F.money(num(state.vals.add))) + ' = <b>' + esc(F.money(v + num(state.vals.add))) + '</b></div>' +
         '<div class="btns"><button id="qCaisseBack">Annuler</button></div></div>';
     }
-    if (!has || state.caisseEdit) {
+    if (state.caisseEdit) {
       return '<div class="card quick">' + head + '<div class="inrow"><input id="qCaisse" type="number" inputmode="decimal" step="any" placeholder="Montant total (DH)" value="' + (has ? esc(v) : '') + '">' +
-        '<button id="qCaisseOk" class="primary">' + icon('check') + '</button></div>' + (has ? '<div class="btns"><button id="qCaisseBack">Annuler</button></div>' : '') + '</div>';
+        '<button id="qCaisseOk" class="primary">' + icon('check') + '</button></div><div class="btns"><button id="qCaisseBack">Annuler</button></div></div>';
     }
-    return '<div class="card quick">' + head + '<div class="inrow"><div class="num">' + numH(F.money(v)) + '</div></div>' +
-      '<div class="btns"><button id="qCaisseEdit" class="ghost">Modifier le total</button><button id="qCaissePlus" class="primary">+ Ajouter</button></div></div>';
+    return '<div class="card quick">' + head + '<div class="inrow"><div class="num">' + numH(F.money(v)) + (has ? '' : ' <span class="chip muted">pas encore saisie</span>') + '</div></div>' +
+      '<div class="btns"><button id="qCaisseEdit" class="ghost">' + (has ? 'Modifier le total' : 'Saisir le total') + '</button><button id="qCaissePlus" class="primary">+ Ajouter</button></div></div>';
   }
   function detailCard(day) {
     var saved = (snap.detailDays || {})[day] || {}, prods = list('detail');
@@ -397,6 +397,14 @@
     var me = snap.mensuel || {}, kB = col(me, /^début$/i), kM = col(me, /^mois$/i);
     return (me.rows || []).filter(function (r) { return !/^total/i.test(r[kM]) && isDay(r[kB]); });
   }
+  // Mensuel-shaped row for a month the sheet does not list yet (0 jours saisis): CA / bénéfice from the per-day block
+  function monthRowFromDays(m) {
+    var me = snap.mensuel || { head: [] }, k = F.sumDays(snap.days, m + '-01', today()) || {}, r = me.head.map(function () { return 0; });
+    var set = function (re, v) { var i = col(me, re); if (i >= 0) r[i] = v; };
+    set(/^mois$/i, monthLabel(m)); set(/^début$/i, m + '-01'); set(/^jours saisis/i, k.jours || 0); set(/^ca/i, k.ca || 0); set(/^recette détail/i, k.detail || 0);
+    set(/^primes/i, k.primes || 0); set(/^dépenses/i, k.depenses || 0); set(/^bénéfice net/i, k.net || 0);
+    return r;
+  }
   function mval(r, re) { var i = col(snap.mensuel, re); return i < 0 ? 0 : num(r[i]); }
   function kpiCards(k, extra) {
     var cards = [['Chiffre d\'affaires', F.money(k.ca)], ['Bénéfice net', F.money(k.net)], ['Marge nette', F.pct(k.ca ? k.net / k.ca : null)],
@@ -410,7 +418,8 @@
       return '<button data-vmode="' + x[0] + '" class="' + (v.mode === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>';
     if (v.mode === 'jour') {
       var d = v.day || t, k = F.sumDays(snap.days, d, d) || {}, det = (snap.detailDays || {})[d] || {};
-      out += dateBar('vDay', d) + '<h2>' + esc(dayLabel(d)) + (k.jours ? '' : ' <span class="chip muted">caisse non saisie</span>') + '</h2>' + kpiCards(k);
+      out += dateBar('vDay', d) + '<h2>' + esc(dayLabel(d)) + (k.jours ? '' : ' <span class="chip muted">caisse non saisie</span>') + '</h2>' +
+        '<div class="btns"><button class="primary" data-vcaisse="' + esc(d) + '">Saisir / modifier la caisse</button></div>' + kpiCards(k);
       var ps = Object.keys(det);
       out += '<h3>Détail vendu</h3>' + (ps.length ? ps.map(function (p) { return '<div class="row line"><span>' + esc(p) + '</span><b>' + det[p] + ' paq.</b></div>'; }).join('') : '<p class="muted small">Rien.</p>');
       return out;
@@ -422,14 +431,19 @@
       out += '<div class="datebar"><button data-mnav="-1">‹</button><input type="month" id="vMonth" value="' + esc(m) + '"><button data-mnav="1">›</button></div>' +
         '<h2>' + esc(monthLabel(m)) + ' <span class="muted small">' + (km.jours || 0) + ' jours saisis</span></h2>' + kpiCards(km, extra);
       var rows = [];
-      for (var dd = to; dd >= from; dd = F.addDays(dd, -1)) { var x = F.sumDays(snap.days, dd, dd); if (x && x.jours) rows.push('<tr data-vday="' + dd + '"><td>' + esc(dayLabel(dd)) + '</td><td>' + esc(F.money(x.ca)) + '</td><td>' + esc(F.money(x.detail)) + '</td><td>' + esc(F.money(x.net)) + '</td></tr>'); }
+      for (var dd = to < t ? to : t; dd >= from; dd = F.addDays(dd, -1)) {
+        var x = F.sumDays(snap.days, dd, dd) || {};
+        rows.push('<tr data-vday="' + dd + '"><td>' + esc(dayLabel(dd)) + '</td>' + (x.jours ? '<td>' + esc(F.money(x.ca)) + '</td><td>' + esc(F.money(x.detail)) + '</td><td>' + esc(F.money(x.net)) + '</td>'
+          : '<td>—</td><td colspan="2"><span class="chip muted">non saisie</span></td>') + '</tr>');
+      }
       return out + '<h3>Par jour</h3>' + (rows.length ? '<div class="tbl"><table><tr><th>Jour</th><th>CA</th><th>Détail</th><th>Bénéfice</th></tr>' + rows.join('') + '</table></div>' : '<p class="muted small">Aucun jour saisi.</p>');
     }
     var mrs = mensuelRows(), years = [];
     mrs.forEach(function (r) { var y = String(r[col(snap.mensuel, /^début$/i)]).slice(0, 4); if (years.indexOf(y) < 0 && mval(r, /^jours saisis/i) > 0) years.push(y); });
     if (years.indexOf(t.slice(0, 4)) < 0) years.push(t.slice(0, 4));
     years.sort();
-    var yr = v.year || t.slice(0, 4), ym = mrs.filter(function (r) { return String(r[col(snap.mensuel, /^début$/i)]).slice(0, 4) === yr && mval(r, /^jours saisis/i) > 0; });
+    var yr = v.year || t.slice(0, 4), iB = col(snap.mensuel, /^début$/i), ym = mrs.filter(function (r) { return String(r[iB]).slice(0, 4) === yr && (mval(r, /^jours saisis/i) > 0 || String(r[iB]).slice(0, 7) === t.slice(0, 7)); });
+    if (yr === t.slice(0, 4) && !ym.some(function (r) { return String(r[iB]).slice(0, 7) === t.slice(0, 7); })) ym.push(monthRowFromDays(t.slice(0, 7)));
     var sum = function (re) { return ym.reduce(function (a, r) { return a + mval(r, re); }, 0); };
     var ky = { ca: sum(/^ca/i), net: sum(/^bénéfice net/i), detail: sum(/^recette détail/i), primes: sum(/^primes/i), depenses: sum(/^dépenses/i) };
     out += '<div class="seg">' + years.map(function (y) { return '<button data-vyear="' + y + '" class="' + (y === yr ? 'on' : '') + '">' + y + '</button>'; }).join('') + '</div>' +
@@ -745,6 +759,7 @@
     on('[data-vmode]', function (b) { state.v.mode = b.dataset.vmode; render(); });
     on('[data-vyear]', function (b) { state.v.year = b.dataset.vyear; render(); });
     on('[data-vmonth]', function (b) { state.v.mode = 'mois'; state.v.month = b.dataset.vmonth; window.scrollTo(0, 0); render(); });
+    on('[data-vcaisse]', function (b) { state.day = b.dataset.vcaisse; state.tab = 'home'; state.caisseEdit = true; state.caisseAdd = false; window.scrollTo(0, 0); render(); });
     on('[data-vday]', function (b) { state.v.mode = 'jour'; state.v.day = b.dataset.vday; window.scrollTo(0, 0); render(); });
     on('[data-mnav]', function (b) { var m = state.v.month || today().slice(0, 7), d = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1 + +b.dataset.mnav, 1); state.v.month = d.getFullYear() + '-' + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1); render(); });
     if ($('vMonth')) $('vMonth').onchange = function () { if ($('vMonth').value) { state.v.month = $('vMonth').value; render(); } };
@@ -784,5 +799,6 @@
   }
   window.addEventListener('online', flush);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('offline cache off: ' + e.message); });
+  window.__tabacTest = { state: state, render: render, setSnap: function (x) { snap = x; } };
   render(); refresh(false); flush();
 })();
